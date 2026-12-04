@@ -24,6 +24,64 @@ pip install -r requirements.txt
 En un servidor con GPU, instalar primero el `torch` con CUDA que corresponda al driver
 ([pytorch.org](https://pytorch.org/get-started/locally/)).
 
+### Cómo correr el modelo
+
+Los datos ya vienen en el repositorio, así que no hay pasos previos aparte de instalar las dependencias. Desde la
+carpeta raíz del proyecto:
+
+```bash
+python main.py
+```
+
+Ese comando corre, para 20, 50 y 100 nodos, en orden:
+
+1. Carga los datos y el generador de mercado.
+2. Entrena el agente con PPO (modelo principal, precio aprendido).
+3. Lo evalúa en los escenarios de prueba, junto con B1, B2, B3 y la cota UB-IM.
+4. Guarda los resultados en `results/<N>nodes/` (el resumen es `DRL_Routing_Summary_AM.xlsx`) y los pesos en
+   `checkpoints/am_checkpoint_<N>nodes.pt` y `..._best.pt`.
+
+Se necesita una **GPU** para reproducir los resultados: en una RTX 5090 solo el entrenamiento de los tres tamaños toma
+unas 4 horas (ver [tiempos](#33-tiempos-de-cómputo-segundos)). En CPU el código usa tamaños reducidos y sus cifras no
+son resultados.
+
+#### Tamaño de nodos
+
+El tamaño de la red **también se fija en [main.py](main.py)**, en la lista `NODE_SIZES` de la función `main()`:
+
+```python
+NODE_SIZES = [20, 50, 100]
+```
+
+Para correr un solo tamaño o más tamaños, se cambia esa lista:
+
+| Qué se quiere correr | Línea en `main()` | Requisito |
+|---|---|---|
+| Solo 20 nodos | `NODE_SIZES = [20]` | Ninguno: es el primero de la cadena. |
+| Solo 50 nodos | `NODE_SIZES = [50]` | `checkpoints/am_checkpoint_20nodes.pt` |
+| Solo 100 nodos | `NODE_SIZES = [100]` | `checkpoints/am_checkpoint_50nodes.pt` |
+| 20 y 50 | `NODE_SIZES = [20, 50]` | Ninguno. |
+| La cadena completa, hasta la red de 194 hubs | `NODE_SIZES = [20, 50, 100, 150, 194]` | Ninguno. |
+
+La cadena de transfer learning es 20 → 50 → 100 → 150 → 194: cada tamaño parte de los pesos del anterior, así que en la
+lista van de menor a mayor. Si el anterior no está en la lista, su checkpoint debe existir en `checkpoints/`. Los
+entregados están en `checkpoints/precio_aprendido/`: se pueden copiar a `checkpoints/`.
+
+Solo cambia la línea `NODE_SIZES`; la corrida borra y reemplaza los resultados de los tamaños que estén en la lista.
+
+Sin tocar el archivo, también se puede usar la variable de entorno `NODOS`, que tiene prioridad sobre la lista:
+
+```bash
+NODOS=20 python main.py                    # Linux / macOS / Git Bash
+```
+
+```powershell
+$env:NODOS="20"; python main.py            # Windows PowerShell
+```
+
+En PowerShell la variable queda definida hasta cerrar la terminal (`Remove-Item Env:NODOS` la quita). Lo mismo aplica a
+las demás variables de esta sección.
+
 ### Modelo principal
 
 El modelo propuesto decide el destino y **aprende el precio**.
@@ -116,6 +174,19 @@ Ningún período usa datos de otro.
 
 Margen medio por ciclo en USD, sobre 1000 escenarios de prueba. Una semilla de entrenamiento (42): los intervalos miden
 la variación entre escenarios, no entre entrenamientos.
+
+> **Nota sobre la reproducibilidad:** al reentrenar, incluso con la misma semilla y la misma GPU, las cifras del DRL
+> pueden variar ligeramente porque el entrenamiento no es determinista bit a bit. En entrenamientos en GPU, y más con
+> fp16 y compilación, es normal que la misma semilla no reproduzca los números al decimal: las diferencias de redondeo
+> se acumulan a lo largo de miles de updates. En otra GPU tampoco se obtendrán exactamente las mismas cifras, pero los
+> resultados deben quedar muy cerca.
+>
+> Para reproducir las cifras reportadas, evaluar los checkpoints entregados, sin reentrenar, en el mismo modelo de GPU
+> (RTX 5090), porque los escenarios de prueba se sortean en la GPU:
+>
+> ```bash
+> EVAL_ONLY=1 NODOS=20,50,100 PRECIO=aprendido python main.py
+> ```
 
 ### 3.1 Modelo propuesto frente a los métodos de comparación
 
