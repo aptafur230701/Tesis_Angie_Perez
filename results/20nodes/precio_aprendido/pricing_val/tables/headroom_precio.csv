@@ -1,0 +1,4 @@
+modo,comparacion,n,n_clusters,margen_a,margen_b,dif_media_usd,ic95_inf,ic95_sup,frac_a_mejor
+simulado,DRL − DRL-dest+miope,1000,1000,2366.95,2208.421,158.529,96.238325,219.16664999999998,0.397
+simulado,DRL-dest+dp − DRL,1000,1000,2447.962,2366.95,81.012,35.39485,123.64869999999999,0.456
+simulado,DRL-dest+dp − DRL-dest+miope,1000,1000,2447.962,2208.421,239.541,181.990525,298.420125,0.397

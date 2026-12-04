@@ -1,0 +1,89 @@
+{
+  "hiperparametros": {
+    "PPO_LR": 0.0002790154232276826,
+    "PPO_LR_CRITICO_MULT": 4.554463389166726,
+    "PPO_CLIP_EPS": 0.2941067801857431,
+    "PPO_GAE_LAMBDA": 0.9176335807441548,
+    "PPO_ENTROPY_COEF_START": 0.013954017950095165,
+    "PPO_ENTROPY_COEF_END": 0.011704621804623654,
+    "PPO_ENTROPY_COEF_PRECIO_START": 0.07129569689020374,
+    "PPO_ENTROPY_COEF_PRECIO_END": 0.030752980554499376,
+    "SELF_CRITICAL_COEF": 0.17183554300575776
+  },
+  "trial": 2,
+  "val_score": 2457.32,
+  "val_por_semilla": {
+    "142": 2457.32
+  },
+  "estudio": "ppo_hpo_20nodes_tpe_u750_s1",
+  "num_nodes": 20,
+  "updates_por_trial": 750,
+  "semillas": [
+    42
+  ],
+  "confirmacion": {
+    "updates": 2000,
+    "semillas": [
+      142
+    ],
+    "candidatos": {
+      "38": {
+        "val": 2434.2816666666663,
+        "val_por_semilla": {
+          "142": 2434.2816666666663
+        },
+        "val_busqueda": 2367.5933333333337
+      },
+      "36": {
+        "val": 2303.6133333333332,
+        "val_por_semilla": {
+          "142": 2303.6133333333332
+        },
+        "val_busqueda": 2355.33
+      },
+      "19": {
+        "val": 2286.9933333333333,
+        "val_por_semilla": {
+          "142": 2286.9933333333333
+        },
+        "val_busqueda": 2354.2566666666667
+      },
+      "45": {
+        "val": 2312.04,
+        "val_por_semilla": {
+          "142": 2312.04
+        },
+        "val_busqueda": 2353.995
+      },
+      "31": {
+        "val": 2387.56,
+        "val_por_semilla": {
+          "142": 2387.56
+        },
+        "val_busqueda": 2352.9366666666665
+      },
+      "2": {
+        "val": 2457.32,
+        "val_por_semilla": {
+          "142": 2457.32
+        },
+        "val_busqueda": 2351.471666666667
+      },
+      "7": {
+        "val": 2183.2566666666667,
+        "val_por_semilla": {
+          "142": 2183.2566666666667
+        },
+        "val_busqueda": 2319.565
+      },
+      "0": {
+        "val": 2305.9366666666665,
+        "val_por_semilla": {
+          "142": 2305.9366666666665
+        },
+        "val_busqueda": 2260.236666666666
+      }
+    },
+    "sin_terminar": []
+  }
+}
