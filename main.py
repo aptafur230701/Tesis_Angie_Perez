@@ -79,6 +79,7 @@ from evaluation import (
 )
 from mercado.market_process import MarketProcess, asegurar_parametros
 from reglas_precio import REGLAS_ENTRENAMIENTO
+from registro_exploracion import guardar_registro
 from excel_report import guardar_escenarios, agregar_rutas_y_precios, agregar_hoja_tiempos
 from stats_analysis import append_comparacion_to_excel
 from transfer_learning import (
@@ -388,6 +389,7 @@ def _guardar_historial(output_dir, num_nodes, ep_rewards, ep_losses, segundos, t
                         recompensas=np.asarray(ep_rewards, dtype=np.float32),      # float32: son millones de episodios
                         perdidas=np.asarray(ep_losses, dtype=np.float32))
     plot_ppo_diagnostics(training_log, num_nodes, os.path.join(output_dir, "PPO_Diagnostics_AM.png"))
+    guardar_registro(output_dir, training_log)          # solo si corrió con REGISTRO_EXPLORACION=1
 
 
 def _guardar_historial_fallido(output_dir, num_nodes, historial: dict, segundos: float, error: Exception) -> None:

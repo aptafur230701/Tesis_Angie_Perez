@@ -44,6 +44,7 @@ import pandas as pd
 from config import (
     DEVICE, MAX_DURATION, MARKET_DIAS_EPISODIO,
     MARKET_SEED_EVAL, MARKET_M_EVAL_WORLDS, REGLA_PRECIO_BASELINES, REPOSICION_MAX_MILLAS, UBIM_DT_HORAS,
+    REWARD_SCALE_FACTOR,
 )
 from baselines.politicas import (
     ObsLote, PoliticaB1, PoliticaB2, PoliticaB3, calcular_ev_esperado, cotizar_regla,
@@ -414,7 +415,7 @@ def bytes_por_escenario_ub_im(num_nodes: int, dias: int) -> int:
 def bloque_ub_im(num_nodes: int, dias: int, device=None, libre: int = None) -> int:
     """Escenarios por bloque de UB-IM (primer intento, ver ub_im): los que quepan en FRAC_MEMORIA_LIBRE de la memoria
     libre de la GPU (`libre`, bytes; None ⇒ se consulta; en CPU, 256). El resultado no depende del bloque (la DP de
-    cada escenario es independiente); con menos bloques se repite menos el loop de Python sobre las franjas de 1 min,
+    cada escenario es independiente); con menos bloques se repite menos el loop de Python sobre las franjas de 5 min,
     que es lo que más tarda de la evaluación en redes grandes."""
     if libre is None:
         libre = memoria_libre(device if device is not None else DEVICE)
@@ -845,7 +846,9 @@ def plot_ppo_diagnostics(training_log: list, num_nodes: int, output_path: str):
         greedy_df = df.dropna(subset=["greedy_reward"]) if "greedy_reward" in df else None
 
         ax_reward = axes[0, 0]
-        ax_reward.plot(updates, df["reward"], linewidth=0.9, color="steelblue", label="Sampled reward")
+        # La recompensa muestreada viene escalada y la greedy en USD: a la misma escala para compararlas.
+        ax_reward.plot(updates, df["reward"] * REWARD_SCALE_FACTOR, linewidth=0.9, color="steelblue",
+                       label="Sampled reward (con bonos)")
         if greedy_df is not None and not greedy_df.empty:
             ax_reward.plot(greedy_df["update"], greedy_df["greedy_reward"],
                            linewidth=1.4, color="darkorange", marker="o", markersize=3,

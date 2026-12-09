@@ -43,7 +43,7 @@ máximo acumulado, en bloques de casas: en la GPU, los que quepan en la memoria 
 cabe se parte por la mitad. La tabla es la misma con cualquier bloque (salvo redondeo de float32).
 
 GPU: el núcleo del cálculo es `_max_jugadas` (máximo sobre niveles de precio y destinos de cada tablero sorteado). Sin
-compilar arma tensores (bloque, I, S, J) por cada nivel —40 M de valores a 20 nodos con S = 5000— que se escriben y se
+compilar arma tensores (bloque, I, S, J) por cada nivel —8 M de valores a 20 nodos con S = 1000— que se escriben y se
 leen de la memoria de la GPU solo para quedarse con su máximo: el cálculo queda limitado por el ancho de banda. En la GPU
 `_Nucleo` lo compila (torch.compile, inductor) en un solo kernel de reducción que nunca escribe esos tensores: lee el
 tablero (cargas int8, día sorteado y P), la tabla de rewards por día —chica, queda en la caché— y escribe solo (bloque, I, S). La

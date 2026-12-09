@@ -43,7 +43,7 @@ from config import (
     USE_CONTINUATION_FEATURES,
     CKPT_SELECTION, CKPT_WINDOW, USE_LR_COSINE, LR_FINAL_FRAC, hp,
     PPO_ENTROPY_COEF_PRECIO_START, PPO_ENTROPY_COEF_PRECIO_END,
-    REWARD_SCALE_FACTOR, CRITIC_N_LAYERS, PRECISION_MIXTA, PRECISION_MIXTA_DTYPE, COMPILAR_PPO, USE_EDGE_ATTENTION,
+    REGISTRO_EXPLORACION, REWARD_SCALE_FACTOR, CRITIC_N_LAYERS, PRECISION_MIXTA, PRECISION_MIXTA_DTYPE, COMPILAR_PPO, USE_EDGE_ATTENTION,
     PUNTERO_COEF_ATASCO, VIGIA_ACTOR_UPDATES, VIGIA_KL_MIN,
     MODO_COMPILAR, COMPILAR_ROLLOUT, CUBETA_ROLLOUT, ROLLOUT_GRAFO,
 )
@@ -53,6 +53,7 @@ from greedy_rollout import EntradasAgente, greedy_rollout, construir_features
 from model.agent import AMRoutingAgent
 from model.encoder import COT_COLS
 from model.critic_head import CriticHead
+from registro_exploracion import medir_exploracion
 from baselines.dp_relajada import PENALIZACION_USD
 from model.debug_utils import check_tensor
 from evaluation import dias_de_salida, disenar_escenarios
@@ -872,6 +873,8 @@ def run_am_training(
         critic.eval()
         with fases("rollout"):
             tr, r_greedy = recolectar(escenarios, start_nodes)
+        # Antes del update: los mismos pesos del rollout. No consume azar ni cambia nada del entrenamiento.
+        exploracion = medir_exploracion(agent, tr, amp) if REGISTRO_EXPLORACION else {}
 
         with fases("gae"):
             ventajas, retornos, ret_sig = _gae(tr, B, gamma, gae_lambda)
@@ -978,6 +981,7 @@ def run_am_training(
             log_entry["sc_advantage_mean"] = sc_raw_mean
             log_entry["sc_loss_value"] = media("sc")
         # Del rollout muestreado: cuántas cotizaciones se ganan, en qué nivel se cotiza y cuántas por episodio.
+        log_entry.update(exploracion)               # vacío sin config.REGISTRO_EXPLORACION
         log_entry["entropy_precio"]      = media("ent_p")
         log_entry["entropy_coef_precio"] = entropy_coef_precio
         log_entry["tasa_aceptacion"]     = n_gan / n_cot if n_cot else float("nan")

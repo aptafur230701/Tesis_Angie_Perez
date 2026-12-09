@@ -363,7 +363,7 @@ El número de parámetros no depende del número de nodos. El DRL no usa la sali
 |---|---|
 | B1 | Elige la jugada de mayor valor inmediato esperado. |
 | B2 | Replanifica en cada ciudad con valores promedio y ejecuta solo el primer tramo. |
-| B3 | Política de un paso sobre una tabla de programación dinámica (5000 tableros sorteados). |
+| B3 | Política de un paso sobre una tabla de programación dinámica (1000 tableros sorteados). |
 | UB-IM | Cota superior: conoce de antemano cargas, precios y aceptación de todo el ciclo, pero no la oferta del competidor.  |
 
 B1 y B2 fijan el precio que maximiza la ganancia esperada del tramo; B3 usa el de su tabla.

@@ -99,8 +99,9 @@ CUBETA_ROLLOUT = 128
 # Gumbel-max (la distribución de Categorical, con otra secuencia del RNG). Al grabar verifica, con ruido 0, que el grabado
 # reproduce el paso sin grabar episodio por episodio (tolera hasta rollout_grafo.VERIF_MAX_FRAC_EPISODIOS = 5 % de
 # episodios distintos por casi-empates del argmax en fp16); si eso o la captura fallan, avisa, libera su memoria y prueba
-# sin compilar y después el rollout sin grabar. ROLLOUT_GRAFO=0 lo apaga.
-ROLLOUT_GRAFO = EN_GPU and os.environ.get("ROLLOUT_GRAFO", "1") == "1"
+# sin compilar y después el rollout sin grabar. Apagado por defecto (en régimen no ahorra tiempo y cuesta ~40 s de
+# compilación por corrida); ROLLOUT_GRAFO=1 lo enciende. Apagado, el muestreo usa Categorical en vez de Gumbel-max.
+ROLLOUT_GRAFO = EN_GPU and os.environ.get("ROLLOUT_GRAFO", "0") == "1"
 
 # ── Problem identity ──────────────────────────────────────────
 MPG             = 6.5
@@ -163,7 +164,8 @@ PPO_GAMMA                 = 1.0    # Factor de descuento. 1.0: horizonte finito,
                                     # (el margen del episodio es la suma de las lanes).
 PPO_GAE_LAMBDA            = 0.917634   # Factor de GAE. HPO.
 PPO_CLIP_EPS              = 0.294107   # Clip PPO para limitar cambios de política. HPO.
-PPO_ENTROPY_COEF_START    = 0.013954   # coeficiente de entropía al inicio del entrenamiento. HPO.
+PPO_ENTROPY_COEF_START    = float(os.environ.get("PPO_ENTROPY_COEF_START", "0.013954"))  # coeficiente de entropía al
+                                   # inicio del entrenamiento. HPO; la variable de entorno lo pisa.
 PPO_ENTROPY_COEF_END      = float(os.environ.get("PPO_ENTROPY_COEF_END", "0.0117046"))  # coeficiente de entropía al final
                                    # del entrenamiento (decay lineal). HPO; la variable de entorno lo pisa.
 PPO_GRAD_CLIP             = 0.8164399100201447    # Clipping de gradiente para PPO
@@ -219,8 +221,11 @@ REPOSICION_MAX_MILLAS = 300.0
 REGLA_PRECIO_BASELINES = "miope" # regla fija de precio de B1-B3 ("mediana" | "miope")
 # Entropía de la cabeza de precio (aparte de la del destino). Máximo = log(10) ≈ 2.3 con 9 niveles + VACÍO.
 # Los ajusta hpo_optuna.py junto con los demás hiperparámetros de PPO.
-PPO_ENTROPY_COEF_PRECIO_START = 0.0712957   # HPO
-PPO_ENTROPY_COEF_PRECIO_END   = 0.030753    # HPO
+PPO_ENTROPY_COEF_PRECIO_START = float(os.environ.get("PPO_ENTROPY_COEF_PRECIO_START", "0.0712957"))   # HPO
+PPO_ENTROPY_COEF_PRECIO_END   = float(os.environ.get("PPO_ENTROPY_COEF_PRECIO_END", "0.030753"))      # HPO
+# True (REGISTRO_EXPLORACION=1): cada update mide la exploración y la corrida deja registro_exploracion.csv
+# (registro_exploracion.py). No cambia el entrenamiento.
+REGISTRO_EXPLORACION = os.environ.get("REGISTRO_EXPLORACION", "0") == "1"
 UBDP_TIEMPO_MAX_HORAS = None     # tope en horas del cálculo de la tabla de B3; None = sin tope (a cualquier tamaño)
 
 # ── Self-critical baseline (híbrido sobre actor-critic) ────────────
@@ -361,8 +366,8 @@ def get_val_worlds(num_nodes: int) -> int:
 # si ya existe y coincide.
 UBDP_DT_HORAS   = 0.25    # paso de tiempo de la DP (franjas de 15 min; tiempos de viaje redondeados hacia abajo);
                           # también lo usa B2
-UBIM_DT_HORAS   = 1.0 / 60.0   # paso de tiempo de la DP hacia atrás de UB-IM (franjas de 1 min; redondeo hacia abajo)
-UBDP_S          = 5000    # sorteos de filas por par (nodo, día de la semana)
+UBIM_DT_HORAS   = 1.0 / 12.0   # paso de tiempo de la DP hacia atrás de UB-IM (franjas de 5 min; redondeo hacia abajo)
+UBDP_S          = 1000    # sorteos de filas por par (nodo, día de la semana)
 UBDP_SEED       = 20261018   # semilla del Generator propio de la DP
 UBDP_TABLA_PATH = "datos/ubdp_tabla_{n}nodos.npz"   # relativo a baselines/; {n} = nº de nodos
 BOOTSTRAP_B     = 10000   # remuestreos del intervalo bootstrap de la diferencia pareada
