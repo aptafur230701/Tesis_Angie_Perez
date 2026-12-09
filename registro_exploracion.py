@@ -24,6 +24,8 @@ from pricing import N_NIVELES
 ARCHIVO_REGISTRO = "registro_exploracion.csv"
 MUESTRA_DECISIONES = 4096      # decisiones (repartidas por todo el rollout) en las que se compara con la más probable
 BLOQUE = 512                   # filas por pase de la red
+_RUTAS = (("ruta_largo_medio", "mean_length"), ("ruta_largo_p90", "p90_length"),
+          ("ruta_tasa_atraso", "time_violation_rate"))      # columna del CSV, clave de log_entry["diag_rutas"]
 
 
 def _porcentaje(distinta: list, cuenta: list) -> float:
@@ -73,7 +75,14 @@ def guardar_registro(output_dir: str, training_log: list):
         return None
     import pandas as pd
 
-    filas = [{k: v for k, v in e.items() if isinstance(v, (int, float))} for e in training_log]
+    filas = []
+    for e in training_log:
+        fila = {k: v for k, v in e.items() if isinstance(v, (int, float))}
+        rutas = e.get("diag_rutas") or {}                    # largo en tramos (viajes) por ciclo
+        for columna, clave in _RUTAS:
+            if clave in rutas:
+                fila[columna] = rutas[clave]
+        filas.append(fila)
     ruta = os.path.join(output_dir, ARCHIVO_REGISTRO)
     pd.DataFrame(filas).to_csv(ruta, index=False)
     return ruta

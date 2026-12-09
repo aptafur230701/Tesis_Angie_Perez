@@ -156,7 +156,7 @@ PPO_BATCH_SIZE            = 512 if EN_GPU else 256    # transiciones por minibat
 PPO_RELLENAR_MINIBATCH    = os.environ.get("PPO_RELLENAR_MINIBATCH", "0") == "1"
 # Los hiperparámetros marcados "HPO" salen de hpo_optuna.py (20 nodos: 48 trials de 750 updates con la semilla 42 y
 # confirmación de 8 finalistas a 2000 updates con la 142). Se usan en todos los tamaños.
-PPO_LR                    = 0.000279015   # Learning rate para el actor. HPO.
+PPO_LR                    = float(os.environ.get("PPO_LR", "0.000279015"))  # Learning rate para el actor. HPO.
 PPO_LR_CRITICO_MULT       = 4.55446   # HPO. LR del MLP final del crítico y de la cabeza de continuación Δ = este múltiplo de
                                     # PPO_LR (el encoder del crítico va a PPO_LR): se ajustan por regresión y toleran
                                     # pasos más largos que el actor.
