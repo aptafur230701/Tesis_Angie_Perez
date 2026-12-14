@@ -9,7 +9,6 @@ Arnés de evaluación en lote (evaluation.py):
 import os
 
 import numpy as np
-import pytest
 
 import evaluation as ev
 from conftest import agente_chico
@@ -17,9 +16,8 @@ from conftest import agente_chico
 N = 10
 
 
-@pytest.mark.lento
-def test_cache_de_baselines_da_lo_mismo_que_calcular_directo(d10, tabla10, tmp_path):
-    args = (d10.market, tabla10, d10.tm, d10.dist, d10.diesel, N, d10.avail, d10.p95)
+def test_cache_de_baselines_da_lo_mismo_que_calcular_directo(d10, tmp_path):
+    args = (d10.market, d10.tm, d10.dist, d10.diesel, N, d10.avail, d10.p95)
     a1, a2 = agente_chico(N, 0), agente_chico(N, 1)
     cache = str(tmp_path / "c" / "sim.pkl")
     directo = ev.evaluar_escenarios_simulados(a1, *args, M=8, verbose=False)

@@ -29,9 +29,6 @@ El proceso NO depende de las acciones del agente. Modos de uso:
     precios y una clave por episodio (`Escenarios`). El uniforme del competidor de cada carga no se guarda: se calcula
     de la clave cuando alguien la cotiza (`Escenarios.uniforme_competidor`, generador por contador Threefry). El
     entorno completa cada tablero con las tablas por día de `tensores()`.
-  · Política que ignora el mercado (DP de B3 y B2): `sortear_cargas(nodos, días, rng)` con un día de
-    ENTRENAMIENTO al azar del mismo día de la semana (sin anclar al día real del episodio): representa una
-    política que conoce la distribución (con su estacionalidad semanal) pero ignora el estado del mercado.
 
 Cotización conjunta: los precios de cada nivel son F⁻¹(u_k) con
 los cuantiles del día, a es la ubicación de la aceptación logística en el nodo de origen (LTR* del escenario; a0, b y γ
@@ -39,7 +36,7 @@ son atributos del mercado, que el barrido de sensibilidad puede cambiar) y el pe
 carga es u_comp = σ((logit(U) + a) / b), con U el uniforme de esa carga (`Escenarios.uniforme_competidor`).
 Los 6 cuantiles se ordenan al cargar (vienen desordenados en ~0.09 % de las lane-días con carga).
 
-Toda la aleatoriedad sale de generadores propios (torch.Generator del dispositivo, numpy Generator o el generador
+Toda la aleatoriedad sale de generadores propios (torch.Generator del dispositivo o el generador
 por contador de los competidores, que parte de la clave sorteada), nunca del estado global.
 """
 
@@ -51,7 +48,7 @@ import numpy as np
 import torch
 
 from config import (
-    TRAIN_START, TRAIN_DAYS, U_NIVELES, UBDP_VARIANTES_PRECIO, periodos, validar_aceptacion,
+    TRAIN_START, TRAIN_DAYS, U_NIVELES, periodos, validar_aceptacion,
     ACEPTACION_A0, ACEPTACION_B, ACEPTACION_GAMMA, ACEPTACION_A_MIN, ACEPTACION_A_MAX,
 )
 from mercado.fit_market_process import (
@@ -59,14 +56,14 @@ from mercado.fit_market_process import (
 )
 from mercado.fit_market_process import main as _ajustar
 from pricing import (
-    interp_cuantiles as _interp_cuantiles,      # alias: validate_market_process lo importa con este nombre
+    interp_cuantiles as _interp_cuantiles,      # noqa: F401  (alias: validate_market_process lo importa con este nombre)
     ubicacion_aceptacion, indice_nivel, lane_cost_row, precios_niveles, formas_remuestreo, interp_cuantiles_t, PCT_CUANTILES,
 )
 from problem_data import cargar_dias_mercado, lane_reward
 
 _CLAVES_AJUSTE = ("f_w", "grupo_lane", "cortes_grupo", "r", "media_lane",
                   "rho", "indice_std", "frac_var_lento", "train_days", "train_start")
-LTR_MUESTRAS = 200          # sorteos de LTR* por (día, hub) para los promedios de las políticas (B2, estadísticas del agente)
+LTR_MUESTRAS = 200          # sorteos de LTR* por (día, hub) para el promedio de las estadísticas del agente
 LTR_SEED = 20261201         # semilla de esos sorteos (junto con el día)
 
 
@@ -251,7 +248,7 @@ class MarketProcess:
         ltr_train = ltr_full[TRAIN_START:TRAIN_DAYS]
         self.ltr_ref = float(np.median(ltr_train[ltr_train > 0]))
         # Dos juegos de (a0, b, γ): el MUNDO (lo que sortea ganar, el precio del competidor y el reward) y la CREENCIA (lo que
-        # leen las features P_k, las tablas de B2/B3 y la regla miope). Mientras no se fije, creencia = mundo.
+        # leen las features P_k, los planes de B2/B3 y la regla miope). Mientras no se fije, creencia = mundo.
         self._mundo = (ACEPTACION_A0, ACEPTACION_B, ACEPTACION_GAMMA)       # validate_pricing.py lo cambia (propiedades)
         self._creencia = None
         self.ltr_hub = ltr_full[:, :n].astype(np.float64)                     # (D, N)
@@ -289,7 +286,7 @@ class MarketProcess:
 
         self._cols = np.arange(n)
 
-        # Días de train por día de la semana (el modo sin memoria de la DP y B2).
+        # Días de train por día de la semana (los promedia `estadisticas_dow`).
         dias_train = np.arange(TRAIN_START, min(TRAIN_DAYS, self.num_dias_total))
         dow_train = self.dia_semana(dias_train)
         self._dias_train_por_dow = [dias_train[dow_train == k] for k in range(7)]
@@ -307,7 +304,9 @@ class MarketProcess:
         """Día de la semana (lunes = 0) de los índices de día `dias`."""
         return _dia_de_semana_fi(dias, self.fecha_inicio)
 
-    def _huella(self, con_mundo: bool) -> str:
+    def firma_params(self) -> str:
+        """Huella de todo lo que determina el proceso: ajuste, datos reales usados para generar y los DOS juegos de
+        aceptación (mundo y creencia). La usa el caché de la evaluación (B1, B2, B3 y UB-IM dependen del mundo)."""
         h = hashlib.sha256()
         for k in _CLAVES_AJUSTE:
             h.update(self._params_blob[k].tobytes())
@@ -322,25 +321,14 @@ class MarketProcess:
         if self.fuente is not None:            # otra fuente de escenarios: otro caché (con "datos" la huella no cambia)
             from mercado.fuente_generador import firma_fuente
             h.update(repr(firma_fuente(self)).encode())
-        if self.fuente_tablas is not None:     # otras tablas de lo que se sabe del mercado: otras tablas de B2 y B3
+        if self.fuente_tablas is not None:     # otras tablas de lo que se sabe del mercado: otro pronóstico de B2 y B3
             h.update(repr(self.tablas.firma).encode())
-        if con_mundo:
-            h.update(repr(self._mundo).encode())
+        h.update(repr(self._mundo).encode())
         return h.hexdigest()
-
-    def firma_params(self) -> str:
-        """Huella de todo lo que determina el proceso: ajuste, datos reales usados para generar y los DOS juegos de
-        aceptación (mundo y creencia). La usa el caché de la evaluación (B1, B2, B3 y UB-IM dependen del mundo)."""
-        return self._huella(con_mundo=True)
-
-    def firma_creencia(self) -> str:
-        """Lo mismo pero solo con la creencia: lo que determina la tabla V de B3 (que no conoce el mundo). Cambiar el mundo
-        con la creencia fija no invalida la tabla."""
-        return self._huella(con_mundo=False)
 
     # ── Aceptación: el MUNDO (a0, b, γ) y la CREENCIA ──
     # El mundo manda en lo que ocurre: el sorteo de ganar, el precio del competidor y el reward (`tab["a0"]`, `"b"`, `"gamma"`). La
-    # creencia es lo que sabe quien decide: las features P_k, las tablas de B2/B3 y la regla miope
+    # creencia es lo que sabe quien decide: las features P_k, los planes de B2/B3 y la regla miope
     # (`tab["a0_creida"]`, `"b_creida"`, `"gamma_creida"`). Mientras no se fije (`fijar_creencia`), creencia = mundo: es el caso del
     # entrenamiento. El barrido de sensibilidad fija la creencia en el caso base y cambia solo el mundo.
     # Al cambiar cualquiera, las tablas que ya existen en un dispositivo se actualizan EN EL SITIO (fill_, copy_): un entorno
@@ -414,14 +402,14 @@ class MarketProcess:
                 t[clave].fill_(valor)
 
     def ubicacion(self, ltr) -> np.ndarray:
-        """Ubicación a de la CREENCIA para un load-to-truck `ltr` (cualquier forma): la que usan las tablas de B2/B3
+        """Ubicación a de la CREENCIA para un load-to-truck `ltr` (cualquier forma): la de las estadísticas del agente
         (con la creencia fija, no cambia con el mundo)."""
         return ubicacion_aceptacion(ltr, self.ltr_ref, self.creencia[0], self.creencia[2])
 
-    # ── Tablas del agente y las líneas base: días reales de entrenamiento o días de referencia del generador ──
+    # ── Tablas del agente: días reales de entrenamiento o días de referencia del generador ──
     # Con `fuente_tablas` (mercado/tablas_generador.py) los "días de entrenamiento" de las funciones de abajo son los días de
-    # referencia del banco de entrenamiento del generador: `dias_train_por_dow` devuelve sus índices y `cargas_dias`, `cuantiles_dia`,
-    # `ltr_muestras`, `media_cargas`, `sortear_cargas`, `sortear_ltr` y `sortear_cuantiles` los leen de ahí. Sin ellas, nada cambia.
+    # referencia del banco de entrenamiento del generador: `dias_train_por_dow` devuelve sus índices y `cuantiles_dia` y `ltr_muestras`
+    # los leen de ahí. Sin ellas, nada cambia.
 
     @property
     def tablas(self):
@@ -439,18 +427,9 @@ class MarketProcess:
         """Desviación del índice con la que se normaliza su feature: la del histórico real, o la del banco de entrenamiento."""
         return self._indice_std_datos if self.fuente_tablas is None else self.tablas.indice_std
 
-    @property
-    def variantes_precio(self) -> int:
-        """Juegos de precios que B3 remuestrea por día de entrenamiento (un día de referencia ya es un sorteo: 1)."""
-        return UBDP_VARIANTES_PRECIO if self.fuente_tablas is None else 1
-
-    def etiqueta_tablas(self) -> str:
-        """Sufijo de los archivos que dependen solo de las tablas (la tabla V de B3): vacío con los días reales."""
-        return "" if self.fuente_tablas is None else "_tablas-generador"
-
     def etiqueta_cache(self) -> str:
         """Sufijo de los archivos que dependen de los escenarios y de las tablas (el caché de la evaluación): vacío con "datos"."""
-        return ("" if self.fuente is None else f"_esc-{self.fuente['regimen']}") + self.etiqueta_tablas()
+        return ("" if self.fuente is None else f"_esc-{self.fuente['regimen']}") + ("" if self.fuente_tablas is None else "_tablas-generador")
 
     def tablas_del_agente(self, distance_arr, diesel_arr, avail_expected_arr, reward_global_p95) -> tuple:
         """(disponibilidad esperada (N, N) float32, P95 del reward) que entran al agente: los que se pasan (los de los días reales,
@@ -469,35 +448,38 @@ class MarketProcess:
         return (t.loads.mean(axis=0).astype(np.float32),
                 float(np.percentile(positivos, 95)) if len(positivos) else 1.0)
 
-    # ── LTR* en numpy (políticas que no conocen el escenario) ─────────────────
-
-    def sortear_ltr(self, nodos: np.ndarray, dias: np.ndarray, loads: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        """(B,) LTR* del hub nodos[b] el día dias[b], dadas sus cargas sorteadas `loads` (B, N) hacia la red
-        (`sortear_cargas`): suma las de la red (sin la lane a sí mismo), sortea el total del resto de destinos y escala el
-        LTR real por n*_hub / cargas reales del hub (sin cargas reales queda el LTR real).
-        Con las tablas del generador, el LTR del día de referencia."""
-        nodos, dias = np.asarray(nodos, dtype=np.int64), np.asarray(dias, dtype=np.int64)
-        if self.fuente_tablas is not None:
-            return self.tablas.ltr[dias, nodos]
-        n_hub = loads.sum(axis=1) - loads[np.arange(len(nodos)), nodos]
-        mu, r = self._mu_fuera[dias, nodos], self._r_fuera[dias, nodos]
-        n_hub = n_hub + rng.negative_binomial(r, r / (r + mu))                    # mu = 0 ⇒ p = 1 ⇒ 0 cargas
-        real, tot = self.ltr_hub[dias, nodos], self._cargas_hub[dias, nodos]
-        return np.where(tot > 0, real * n_hub / np.maximum(tot, 1.0), real)
-
     def ltr_muestras(self, dia: int) -> np.ndarray:
-        """(LTR_MUESTRAS, N) sorteos de LTR* de cada hub el día `dia`, con semilla fija (se cachean): con ellos promedian
-        B2 y las estadísticas del agente."""
+        """(LTR_MUESTRAS, N) sorteos de LTR* de cada hub el día `dia`, con semilla fija (se cachean, en numpy: son chicos y los promedian
+        las estadísticas del agente, una vez)."""
         dia = int(dia)
         if self.fuente_tablas is not None:
             return self.tablas.ltr[dia][None, :]                                       # un sorteo del generador
         if dia not in self._ltr_muestras:
-            rng = np.random.default_rng((LTR_SEED, dia))
-            nodos = np.repeat(np.arange(self.num_nodes), LTR_MUESTRAS)
-            dias = np.full(nodos.shape, dia)
-            ltr = self.sortear_ltr(nodos, dias, self.sortear_cargas(nodos, dias, rng), rng)
+            g = torch.Generator()
+            g.manual_seed(int(np.random.SeedSequence([LTR_SEED, dia]).generate_state(1)[0]))
+            nodos = torch.arange(self.num_nodes).repeat_interleave(LTR_MUESTRAS)
+            dias = torch.full(nodos.shape, dia, dtype=torch.long)
+            ltr = self._sortear_ltr(nodos, dias, self._sortear_cargas(nodos, dias, g), g).numpy()
             self._ltr_muestras[dia] = ltr.reshape(self.num_nodes, LTR_MUESTRAS).T
         return self._ltr_muestras[dia]
+
+    def _sortear_cargas(self, nodos: torch.Tensor, dias: torch.Tensor, g: torch.Generator) -> torch.Tensor:
+        """Cargas (B, N) int64 de las lanes que salen de nodos[b] el día dias[b] (binomial negativa = mezcla Gamma-Poisson)."""
+        t = self.tensores(g.device)
+        m = t["m_carg"][dias, nodos].clamp_min(1e-12)                              # (B, N)
+        r = t["r"][nodos]                                                          # (B, N)
+        return torch.poisson(torch._standard_gamma(r, generator=g) * (m / r), generator=g).long()
+
+    def _sortear_ltr(self, nodos: torch.Tensor, dias: torch.Tensor, loads: torch.Tensor, g: torch.Generator) -> torch.Tensor:
+        """(B,) LTR* float64 del hub nodos[b] el día dias[b], dadas sus cargas sorteadas `loads` (B, N) hacia la red (`_sortear_cargas`):
+        suma las de la red (sin la lane a sí mismo), sortea el total del resto de destinos y escala el LTR real por n*_hub / cargas
+        reales del hub (sin cargas reales queda el LTR real)."""
+        t = self.tensores(g.device)
+        n_hub = loads.sum(dim=1) - loads[torch.arange(len(nodos), device=g.device), nodos]
+        mu, r = t["mu_fuera"][dias, nodos], t["r_fuera"][dias, nodos]
+        n_hub = n_hub + torch.poisson(torch._standard_gamma(r, generator=g) * (mu.clamp_min(1e-12) / r), generator=g).long()   # mu = 0 ⇒ 0 cargas
+        real, tot = t["ltr"][dias, nodos], t["cargas_hub"][dias, nodos]
+        return torch.where(tot > 0, real * n_hub.double() / tot.clamp_min(1.0), real)
 
     def cuantiles_dia(self, dia: int) -> np.ndarray:
         """(N, N, 6) cuantiles de precio de todas las lanes el día real `dia`, con la misma regla que los
@@ -585,7 +567,7 @@ class MarketProcess:
     def sortear_escenarios(self, dia0, num_dias: int, dia_max: int, generator: torch.Generator,
                            salida: Escenarios = None) -> Escenarios:
         """B escenarios simulados en el dispositivo de `generator` (Paso 4 de la metodología): para cada día d < num_dias
-        y cada lane, cargas ~ NegBin(m, r) (como `sortear_cargas`), sus precios y el LTR* de cada hub con esas cargas;
+        y cada lane, cargas ~ NegBin(m, r) (como `_sortear_cargas`), sus precios y el LTR* de cada hub con esas cargas;
         y por episodio la clave de sus competidores (`Escenarios.uniforme_competidor`). dia0 (B,) días absolutos de
         salida.
 
@@ -652,37 +634,12 @@ class MarketProcess:
         from mercado.fuente_generador import banco_del_periodo
         return banco_del_periodo(self, periodo)
 
-    def media_cargas(self, dia: int) -> np.ndarray:
-        """(N, N) media m del generador de cargas el día `dia` (con las tablas del generador, las cargas del día de referencia)."""
-        if self.fuente_tablas is not None:
-            return self.tablas.loads[int(dia)].astype(np.float64)
-        return self._m_stack[dia]
-
-    def sortear_cuantiles(self, dia: int, n: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        """(V, N, N, 6) V juegos de cuantiles remuestreados el día `dia`, con n (V, N, N) cargas por lane (menos de 1 se
-        toma como 1): el mismo remuestreo que `sortear_escenarios`, en numpy (DP de B3). Con las tablas del generador, los
-        cuantiles del día de referencia, sin remuestrear (ya son un sorteo del generador)."""
-        if self.fuente_tablas is not None:
-            return np.broadcast_to(self.tablas.cuant[int(dia)], (*n.shape, 6)).copy()
-        formas = np.stack(formas_remuestreo(np.maximum(n, 1).astype(np.float64)), axis=-1)
-        g = rng.standard_gamma(formas)
-        u4 = np.cumsum(g[..., :4], axis=-1) / np.maximum(g.sum(axis=-1, keepdims=True), 1e-300)
-        reales = np.broadcast_to(self.cuantiles_dia(dia), (*n.shape, 6))
-        medio = _interp_cuantiles(u4, np.broadcast_to(reales[..., None, :], (*u4.shape, 6)))
-        return np.concatenate([reales[..., :1], medio, reales[..., 5:]], axis=-1)
-
     def dias_train_por_dow(self, dow: int) -> np.ndarray:
-        """Días de entrenamiento con ese día de la semana (de entre ellos sortean la DP de B3 y B2): los reales o, con las tablas del
-        generador, los índices de sus días de referencia."""
+        """Días de entrenamiento con ese día de la semana (los promedia `estadisticas_dow`): los reales o, con las tablas del generador,
+        los índices de sus días de referencia."""
         if self.fuente_tablas is not None:
             return self.tablas.dias_por_dow[int(dow)]
         return self._dias_train_por_dow[int(dow)]
-
-    def cargas_dias(self, dias) -> np.ndarray:
-        """(len(dias), N, N) cargas publicadas de esos días de entrenamiento (los de `dias_train_por_dow`)."""
-        if self.fuente_tablas is not None:
-            return self.tablas.loads[np.asarray(dias)]
-        return self.count_loads[np.asarray(dias)]
 
     # ── Índice de mercado (lookup directo del día real) ───────────────────────
 
@@ -697,18 +654,6 @@ class MarketProcess:
         valido = self._con_cargas[dia, nodos]                   # (B, N)
         cercano = self._dia_cercano[dia, nodos]                  # (B, N)
         return np.where(valido, dia, np.where(cercano >= 0, cercano, dia))
-
-    def sortear_cargas(self, nodos: np.ndarray, dias: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        """Cargas (B, N) de las lanes que salen de nodos[b] el día dias[b] (binomial negativa).
-        Las usa la DP de B3. Con las tablas del generador, las cargas del día de referencia (ya sorteadas: `rng` no se usa)."""
-        nodos = np.asarray(nodos, dtype=np.int64)
-        dias = np.asarray(dias, dtype=np.int64)
-        if self.fuente_tablas is not None:
-            return self.tablas.loads[dias, nodos].astype(np.int64)
-        m = self._m_stack[dias, nodos]                            # (B, N)
-        r = self._r_lane[nodos]                                   # (B, N)
-        m_pos = np.maximum(m, 1e-12)
-        return rng.negative_binomial(r, r / (r + m_pos)).astype(np.int64)
 
 
 def asegurar_parametros() -> None:

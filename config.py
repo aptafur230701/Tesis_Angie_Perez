@@ -116,6 +116,7 @@ MAX_DURATION        = DURATION_LIMIT * (1 + DURATION_TOLERANCE)
 REWARD_SCALE_FACTOR    = 100.0
 RETURN_SUCCESS_BONUS   =  500.0 / REWARD_SCALE_FACTOR
 TIME_VIOLATION_PENALTY =  -3000.0 / REWARD_SCALE_FACTOR
+PENALIZACION_USD      = TIME_VIOLATION_PENALTY * REWARD_SCALE_FACTOR   # USD de un ciclo que falla (la penalización sin escalar)
 USE_REWARD_SHAPING     = False   # True: el retorno exitoso suma RETURN_SUCCESS_BONUS + bonos por arcos antes del
                                  # retorno (step_count) y time_util (shaping que no es margen). False: terminal_reward = 0 en el
                                  # retorno exitoso, así que el reward del episodio es margen / REWARD_SCALE_FACTOR.
@@ -225,7 +226,6 @@ PPO_ENTROPY_COEF_PRECIO_END   = float(os.environ.get("PPO_ENTROPY_COEF_PRECIO_EN
 # True (REGISTRO_EXPLORACION=1): cada update mide la exploración y la corrida deja registro_exploracion.csv
 # (registro_exploracion.py). No cambia el entrenamiento.
 REGISTRO_EXPLORACION = os.environ.get("REGISTRO_EXPLORACION", "0") == "1"
-UBDP_TIEMPO_MAX_HORAS = None     # tope en horas del cálculo de la tabla de B3; None = sin tope (a cualquier tamaño)
 
 # ── Self-critical baseline (híbrido sobre actor-critic) ────────────
 USE_SELF_CRITICAL            = True   # término self-critical sobre el argmax greedy
@@ -330,7 +330,6 @@ def set_seeds(seed: int) -> None:
 FECHA_INICIO         = "2026-06-01"   # primer día de datos/datos_finales_jun_oct_2026 (lunes)
 MARKET_R_MAX        = 1000.0         # tope de la dispersión r de la binomial negativa
 MARKET_N_GRUPOS      = 5            # grupos de volumen h (grupos de igual tamaño según la m promedio de cada lane) para estimar r_h
-UBDP_VARIANTES_PRECIO = 32          # juegos de precios remuestreados por día de entrenamiento en la DP de B3
 MARKET_VENTANA_M     = 7              # días ANTERIORES (sin el propio día) de la media móvil de m (Paso 4b)
 MARKET_PARAMS_PATH   = "datos/market_params.npz"   # relativo a la raíz del proyecto
 VENTANA_LENTO_DIAS   = 21             # ventana (impar, centrada) del promedio que separa el estado lento del rápido del
@@ -348,8 +347,8 @@ MARKET_M_EVAL_WORLDS = 1000 if EN_GPU else 100   # M: nº de escenarios de evalu
 
 # ── Fuente del mercado de los episodios ──────────────────────
 # "generador" (por defecto): cada episodio toma un escenario de un banco generado con mercado/generar_banco.py (carga, cuantiles, LTR,
-# índice y día de la semana del escenario; mercado/fuente_generador.py). Entrenamiento, validación, prueba, DRL y baselines (B3 con
-# memoria incluido) leen del mismo generador.
+# índice y día de la semana del escenario; mercado/fuente_generador.py). Entrenamiento, validación, prueba, DRL y baselines (B2 y B3,
+# ambos con memoria del mercado) leen del mismo generador.
 # "datos": los episodios salen del proceso ajustado a los días reales (market_process.episodios). Solo con FUENTE_MERCADO=datos.
 # REGIMEN_MERCADO (solo con "generador"): "entrenamiento" es el mercado en el que se entrena y se evalúa en condiciones
 # normales; "alterna" es el tipo septiembre-octubre y SOLO sirve para evaluar una política ya entrenada.
@@ -359,8 +358,9 @@ FUENTE_MERCADO  = os.environ.get("FUENTE_MERCADO", "generador")            # "ge
 REGIMEN_MERCADO = os.environ.get("REGIMEN_MERCADO", "entrenamiento")       # "entrenamiento" | "alterna"
 BANCOS_DIR      = os.environ.get("BANCOS_DIR", "bancos")
 
-# Tablas que el agente y las líneas base "saben" del mercado (estadísticas por día de la semana y lane, disponibilidad esperada, P95 del
-# reward, desviación del índice, días de entrenamiento de B2 y B3). "" las hace seguir a FUENTE_MERCADO: con "datos" salen de los días
+# Tablas que el agente "sabe" del mercado (estadísticas por día de la semana y lane, disponibilidad esperada, P95 del
+# reward, desviación del índice). B2 y B3 no las usan: planean con el pronóstico del mercado del día.
+# "" las hace seguir a FUENTE_MERCADO: con "datos" salen de los días
 # reales de entrenamiento (como siempre); con "generador", de DÍAS DE REFERENCIA del banco de entrenamiento (mercado/tablas_generador.py).
 # TABLAS_MERCADO="generador" con FUENTE_MERCADO="datos" evalúa en días reales un agente entrenado con el generador: sus entradas tienen
 # que ser las del entrenamiento (la normalización del índice, el P95 del reward, las estadísticas por lane).
@@ -387,6 +387,7 @@ VAL_CHECKS      = 60      # nº aproximado de chequeos de validación por entren
 #  · prueba: un escenario por episodio, sin repetir. 1000 porque es lo que se reporta: con 250 el IC 95 % de DRL − B3 mide ±117 USD,
 #    con 1000 ±58. Se puede evaluar con los primeros M (MARKET_M_EVAL_WORLDS): las semillas son anidadas.
 BANCO_ESCENARIOS = {"train": 500, "val": 300, "test": 1000}
+BANCO_GPU_GB = float(os.environ.get("BANCO_GPU_GB", 4))   # si el banco entero está en la RAM y pesa menos que esto, además se copia a la GPU (las ventanas de cada update se arman allí)
 BANCO_RAM_GB = float(os.environ.get("BANCO_RAM_GB", 4))   # si loads y cuant recortados a N nodos caben en estos GB, se leen a la RAM
 
 
@@ -406,15 +407,15 @@ def get_test_worlds(num_nodes: int = None) -> int:
 
 
 # ── Baselines ─────────────────────────────────────────────────
-# B3: programación dinámica sobre (día de salida, casa, nodo, franja). El camión puede
-# revisitar nodos, así que el estado no lleva visitados. La tabla V se guarda en disco y se recarga
-# si ya existe y coincide.
-UBDP_DT_HORAS   = 0.25    # paso de tiempo de la DP (franjas de 15 min; tiempos de viaje redondeados hacia abajo);
-                          # también lo usa B2
+# B2 y B3 planifican cada episodio sobre el pronóstico del mercado a partir del tablero de hoy (baselines/plan_episodio.py): B3 con una
+# programación dinámica sobre (nodo, franja) y B2 con los valores esperados de cada lane. El camión puede revisitar nodos, así que el
+# estado no lleva visitados.
+UBDP_DT_HORAS   = 0.25    # paso de tiempo de los planes (franjas de 15 min; tiempos de viaje redondeados hacia abajo)
 UBIM_DT_HORAS   = 1.0 / 12.0   # paso de tiempo de la DP hacia atrás de UB-IM (franjas de 5 min; redondeo hacia abajo)
-UBDP_S          = 1000    # sorteos de filas por par (nodo, día de la semana)
-UBDP_SEED       = 20261018   # semilla del Generator propio de la DP
-UBDP_TABLA_PATH = "datos/ubdp_tabla_{n}nodos.npz"   # relativo a baselines/; {n} = nº de nodos
+UBDP_S          = 1000    # sorteos del pronóstico de cada día de mercado de un plan
+UBDP_SEED       = 20261018   # semilla base de los sorteos del pronóstico de los planes
+# Los planes de los episodios que los necesitan en el mismo paso se calculan en lotes en la GPU.
+B3_PLANES_LOTE      = int(os.environ.get("B3_PLANES_LOTE", "32"))      # planes de B3 por lote (se recorta a la memoria libre)
 BOOTSTRAP_B     = 10000   # remuestreos del intervalo bootstrap de la diferencia pareada
 BOOTSTRAP_SEED  = 20261019
 
@@ -462,11 +463,9 @@ def get_n_updates(num_nodes: int) -> int:
     MA(3) cae en el último 25 % del entrenamiento, el tamaño quedó corto. El LR (coseno) y la entropía se recocen sobre
     la fracción del entrenamiento, así que cambiar este número cambia toda la curva, no solo dónde termina.
     10 nodos: sin recalibrar."""
-    if num_nodes <= 10:  return 285
-    if num_nodes <= 20:  return 2000
-    if num_nodes <= 35:  return 2500
-    if num_nodes <= 50:  return 3000
-    if num_nodes <= 75:  return 3500
-    if num_nodes <= 100: return 4000
-    if num_nodes <= 150: return 4500
-    return 5000                         # 194 nodos (la red completa)
+    if num_nodes <= 10:  return 500
+    if num_nodes <= 20:  return 1000
+    if num_nodes <= 50:  return 1500
+    if num_nodes <= 100: return 2000
+    if num_nodes <= 150: return 2500
+    return 3000                         # 194 nodos (la red completa)

@@ -106,7 +106,6 @@ _COLS_RESUMEN = [
     ("Millas totales por ciclo",            "millas_totales_medias", "#,##0"),
     ("Cargas por debajo del costo (%)",     "cargas_bajo_be_pct",  '0.0"%"'),
     ("Percentil de precio medio (u)",       "u_medio",             "0.00"),
-    ("Nota",                                "nota",                None),
 ]
 
 
@@ -158,27 +157,25 @@ def _bloque_resumen(ws, row, titulo, color_oscuro, color_claro, resumen):
     return row + 1
 
 
-def _bloque_tiempos(ws, row, entrenamiento_s, tabla_b3_s) -> None:
-    """Tiempos de cómputo en segundos y en horas, desde la fila `row`. tabla_b3_s None/NaN: la tabla no se calcula."""
+def _bloque_tiempos(ws, row, entrenamiento_s) -> None:
+    """Tiempo de cómputo del entrenamiento en segundos y en horas, desde la fila `row`."""
     ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=3)
     _header_cell(ws.cell(row, 1), "TIEMPO DE CÓMPUTO (una sola vez, antes de usar el modelo)", _GREEN_DARK)
     row += 1
     for c, titulo in enumerate(("Proceso", "Segundos", "Horas"), 1):
         _header_cell(ws.cell(row, c), titulo, _BLUE_LIGHT, font_color="000000")
-    for metrica, valor, sin_valor in (("Entrenamiento del DRL", entrenamiento_s, None),
-                                      ("Cálculo de la tabla de B3", tabla_b3_s, "no se calcula a este tamaño")):
-        row += 1
-        valor = _clean(valor)
-        _data_cell(ws.cell(row, 1), metrica)
-        _data_cell(ws.cell(row, 2), sin_valor if valor is None else valor, "#,##0")
-        _data_cell(ws.cell(row, 3), None if valor is None else valor / 3600.0, "0.00")
+    row += 1
+    valor = _clean(entrenamiento_s)
+    _data_cell(ws.cell(row, 1), "Entrenamiento del DRL")
+    _data_cell(ws.cell(row, 2), valor, "#,##0")
+    _data_cell(ws.cell(row, 3), None if valor is None else valor / 3600.0, "0.00")
 
 
 # (método, qué se prepara antes de poder decidir)
 _METODOS_TIEMPO = (("DRL", "Entrenamiento de este tamaño"),
                    ("B1", "No necesita preparación"),
-                   ("B2", "Su tabla con los valores esperados"),
-                   ("B3", "Tabla V de la programación dinámica"))
+                   ("B2", "El pronóstico del mercado (los planes se calculan al evaluar)"),
+                   ("B3", "El pronóstico del mercado (los planes se calculan al evaluar)"))
 
 
 def agregar_hoja_tiempos(excel_path: str, sim_df: pd.DataFrame, entrenamiento_s: float, equipo: str = "") -> None:
@@ -239,7 +236,7 @@ def _build_summary(wb, sim_df, summary_rows):
 
     row = _bloque_resumen(ws, row, _TITULO_SIM, _BLUE_DARK, _BLUE_LIGHT, resumen_metodos(sim_df))
 
-    _bloque_tiempos(ws, row, sr.get("DRL Training Time (s)"), sr.get("DP Table Time (s)"))
+    _bloque_tiempos(ws, row, sr.get("DRL Training Time (s)"))
 
     ws.column_dimensions["A"].width = 34
     for c in range(2, len(_COLS_RESUMEN) + 1):

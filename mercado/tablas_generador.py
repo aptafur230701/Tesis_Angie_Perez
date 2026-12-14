@@ -1,17 +1,18 @@
 """
 tablas_generador.py
 ===================
-Lo que el agente y las líneas base "saben" del mercado, con el generador en vez de los días reales de entrenamiento.
+Lo que el agente "sabe" del mercado (y la referencia del pronóstico de B2 y B3), con el generador en vez de los días reales de
+entrenamiento.
 
-Con "datos", esas tablas se calculan promediando los días REALES de entrenamiento de cada día de la semana (MarketProcess
-.estadisticas_dow, B2 y B3 sortean de ellos). Con "generador" se promedian DÍAS DE REFERENCIA: lane-días (escenario, día) del
+Con "datos", esas tablas se calculan promediando los días REALES de entrenamiento de cada día de la semana
+(MarketProcess.estadisticas_dow). Con "generador" se promedian DÍAS DE REFERENCIA: lane-días (escenario, día) del
 banco de entrenamiento, `n_por_dow` por cada día de la semana, sorteados sin repetir con una semilla fija. Cada día de referencia
 trae sus cargas, sus cuantiles de precio y el LTR de cada hub tal como los generó el escenario, así que el promedio sobre ellos
 es la esperanza de la distribución del generador (la mezcla de todos los escenarios del banco), sin usar el índice ni el escenario.
 
 Dos arreglos:
-  · Las cargas y el LTR de un día de referencia ya son UN sorteo del generador: B3 usa el día tal cual como tablero (no vuelve a
-    sortear una binomial negativa alrededor de una media) y no remuestrea sus precios (`variantes_precio` = 1).
+  · Las cargas y el LTR de un día de referencia ya son UN sorteo del generador: se usa el día tal cual (no se vuelve a sortear una
+    binomial negativa alrededor de una media) y no se remuestrean sus precios.
   · El generador deja los cuantiles en cero en parte de las lane-días sin cargas (en los datos reales se usa el precio del día más
     cercano con cargas de la lane). Aquí, esas lane-días toman el precio medio de la lane en los días de referencia que sí tienen
     precio (cero si ninguno lo tiene: una lane que no mueve cargas).

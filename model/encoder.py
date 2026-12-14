@@ -57,7 +57,7 @@ de la semana y se mantiene de un día al siguiente), así que informan también 
 Régimen de HOY (también con USE_CONTINUATION_FEATURES): cuánto se aparta el tablero de hoy de la media de entrenamiento
 del mismo día de la semana (est.L[dow_hoy]), con dow_hoy el día de la semana de la visita actual. Es información
 observable (el load board de hoy), no del futuro; el régimen es persistente, así que anticipa el mercado de mañana.
-Las estadísticas [8]-[13] (y la tabla de B3) son la media de los días de entrenamiento: estas columnas le dicen a la red cuánto corregirlas.
+Las estadísticas [8]-[13] son la media de los días de entrenamiento: estas columnas le dicen a la red cuánto corregirlas.
   [18] regimen_red    — clip(log((Σ cargas_hoy + 1) / (Σ L[dow_hoy] + 1)), −2, 2) / 2 sobre toda la red (igual para
                         todo j)
   [19] regimen_j      — lo mismo con las lanes que salen de j

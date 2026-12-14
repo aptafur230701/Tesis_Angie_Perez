@@ -10,9 +10,8 @@ con las mismas semillas, para ver si el desempeño relativo del DRL frente a las
                  remuestreados de ese día real)
 
 Las tablas que el agente y las líneas base conocen del mercado (estadísticas por lane y día de la semana, disponibilidad esperada,
-P95 del reward, desviación del índice, días de B2 y B3) son SIEMPRE las del generador (los días de referencia del banco de
-entrenamiento): son lo que el agente vio al entrenar, también cuando se evalúa en "alterna" o en días reales. La tabla V de B3 se
-calcula una vez y se reutiliza.
+P95 del reward, desviación del índice) y el pronóstico de B2 y B3 son SIEMPRE los del generador (los días de referencia y el banco de
+entrenamiento): son lo que el agente vio al entrenar, también cuando se evalúa en "alterna" o en días reales.
 
 Por (condición, período) se reportan, para el DRL, B1, B2, B3 y la cota UB-IM, el margen medio (USD), su error estándar
 (desviación muestral / √n sobre escenarios) y la diferencia pareada con el DRL en los mismos escenarios con su error estándar.
@@ -48,7 +47,6 @@ PERIODOS = ("train", "val", "test")
 # La misma semilla de evaluación en las tres condiciones (diseño de los episodios y clave de los competidores).
 SEMILLAS = {"train": MARKET_SEED_TRAIN, "val": MARKET_SEED_VAL, "test": MARKET_SEED_EVAL}
 ORDEN_METODOS = ("DRL", "B1", "B2", "B3")
-CALCULAR = object()                         # `tabla=CALCULAR`: la tabla V de B3 se carga o se calcula con las tablas del generador
 COLUMNAS_ESCENARIOS = ("condicion", "periodo", "escenario", "nodo_inicio", "dia_semana", "metodo", "margen", "ub_im")
 
 
@@ -110,18 +108,17 @@ def avisos_generalizacion(resumen: pd.DataFrame, umbral: float = 0.10, extra: fl
 
 
 def comparar(agent, market, num_nodes, time_matrix, distance_arr, diesel_arr, avail_expected_arr, reward_global_p95, carpeta=None,
-             condiciones=tuple(CONDICIONES), periodos=PERIODOS, M=None, tabla=CALCULAR, precio="aprendido", ruta_cache=None,
+             condiciones=tuple(CONDICIONES), periodos=PERIODOS, M=None, precio="aprendido", ruta_cache=None,
              verbose=True) -> tuple:
     """(resumen, escenarios): el DRL y las líneas base en cada condición y período pedidos.
 
     resumen    una fila por (condicion, periodo, metodo), con `resumir`.
     escenarios una fila por (condicion, periodo, escenario, metodo) con el margen y la cota.
     carpeta    de los bancos (por defecto config.BANCOS_DIR). M: escenarios por evaluación (por defecto los del banco, o
-               MARKET_M_EVAL_WORLDS con días reales). tabla: la tabla V de B3 (CALCULAR la carga o la calcula; None = sin B3).
+               MARKET_M_EVAL_WORLDS con días reales).
     ruta_cache: función (num_nodes, market, periodo) → ruta del caché de B1-B3 y UB-IM, o None para no usar caché.
     Deja `market` con la última condición adjunta."""
     import evaluation as ev
-    from baselines.dp_relajada import cargar_o_calcular_tabla
     from mercado.fuente_generador import adjuntar_fuente
     for c in condiciones:
         if c not in CONDICIONES:
@@ -137,14 +134,12 @@ def comparar(agent, market, num_nodes, time_matrix, distance_arr, diesel_arr, av
         if del_agente is None:
             del_agente = market.tablas_del_agente(distance_arr, diesel_arr, avail_expected_arr, reward_global_p95)
             ref = market.fuente_tablas["ref"]
-        if tabla is CALCULAR:
-            tabla = cargar_o_calcular_tabla(market, time_matrix, distance_arr, diesel_arr)
         avail, p95 = del_agente
         for periodo in pedidos:
             if verbose:
                 print(f"\n=== {cond} / {periodo} ({num_nodes} nodos) ===", flush=True)
             df = ev.evaluar_escenarios_simulados(
-                agent, market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes, avail, p95, periodo=periodo, M=M,
+                agent, market, time_matrix, distance_arr, diesel_arr, num_nodes, avail, p95, periodo=periodo, M=M,
                 verbose=verbose, cache_path=None if ruta_cache is None else ruta_cache(num_nodes, market, periodo),
                 semilla_eval=SEMILLAS[periodo], precio_drl=precio)
             r = resumir(df)

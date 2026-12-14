@@ -1,9 +1,9 @@
 """
 tests/enumeracion_dp.py
 =======================
-La DP de B3 escrita con loops (la enumeración de `test_b3_tabla_dp_coincide_con_calculo_con_loops` de test_baselines.py, copiada
-y parametrizada por los tableros `tab` y por la fila de tableros que lee cada día), para una sola casa. Es la referencia con
-la que se prueba `plan_episodio.calcular_plan` y la DP exacta del juguete. No se importa nada de la DP vectorizada.
+La DP de B3 escrita con loops (las ecuaciones del docstring de `plan_episodio`, parametrizadas por los tableros `tab` y por la fila
+de tableros que lee cada día), para una sola casa. Es la referencia con la que se prueba `plan_episodio.calcular_planes_b3` y la
+DP exacta del juguete. No se importa nada de la DP vectorizada.
 
 `tab` en numpy: A (L,N,S,N), D (L,N,S), Rk (L,Dmax,N,N,K), P (L,N,S,K), R0 (N,N). `dia_tab(q)`: fila de `tab` del día q desde la
 salida.
@@ -12,7 +12,7 @@ salida.
 import numpy as np
 
 from config import COTIZACIONES_MAX_POR_NODO, MAX_DURATION
-from baselines.dp_relajada import franjas_rechazo
+from baselines.plan_episodio import franjas_rechazo
 from routing_env import vacio_permitido
 
 

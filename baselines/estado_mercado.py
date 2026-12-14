@@ -1,7 +1,7 @@
 """
 baselines/estado_mercado.py
 ===========================
-Lo que el entorno publica HOY del mercado y que B3 con memoria lee (el mismo load board público que lee el DRL):
+Lo que el entorno publica HOY del mercado y que B2 y B3 leen (el mismo load board público que lee el DRL):
 las cargas de todas las lanes, la mediana de precio de cada lane, el índice de cada hub, el día de la semana y los
 días de mercado desde la salida. No trae nada del futuro, del competidor ni del LTR.
 """

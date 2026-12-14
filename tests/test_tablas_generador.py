@@ -1,20 +1,20 @@
 """
 test_tablas_generador.py
 ========================
-Las tablas que el agente y las líneas base "saben" del mercado (estadísticas por día de la semana y lane, disponibilidad
-esperada, P95 del reward, desviación del índice, y los días de entrenamiento de B2 y B3) salen, con las tablas "generador", de
-DÍAS DE REFERENCIA del banco de entrenamiento (mercado/tablas_generador.py) en vez de los días reales.
+Las tablas que el agente "sabe" del mercado (estadísticas por día de la semana y lane, disponibilidad esperada, P95 del reward,
+desviación del índice) salen, con las tablas "generador", de DÍAS DE REFERENCIA del banco de entrenamiento (mercado/tablas_generador.py) en vez de los días reales.
 
 Los bancos son sintéticos (10 nodos), con hoyos: cuantiles en cero en parte de las lane-días sin cargas, como los del generador.
 """
 
+import torch  # noqa: F401  (antes que pandas en Windows)
 import numpy as np
 import pytest
 
 from conftest import N10
-from config import COTIZACIONES_MAX_POR_NODO, MARKET_DIAS_EPISODIO, get_val_worlds
+from config import MARKET_DIAS_EPISODIO, get_val_worlds
 from pricing import indice_nivel, lane_cost_row, precios_niveles
-from problem_data import lane_reward, orden_hubs
+from problem_data import orden_hubs
 from test_fuente_generador import escribir_banco
 
 DIAS = 30
@@ -96,34 +96,10 @@ def test_estadisticas_del_agente_son_las_medias_de_los_dias_de_referencia(con_ta
 # ── Desviación del índice ───────────────────────────────────────────────────────────────────────────────
 
 
-# ── Qué fuente usa cada cosa ────────────────────────────────────────────────────────────────────────────
-
-
-# ── Líneas base ─────────────────────────────────────────────────────────────────────────────────────────
-
-
-def test_b3_sortea_sus_tableros_de_los_dias_de_referencia(con_tablas, d10):
-    from baselines.dp_relajada import _sortear_tableros
-    assert con_tablas.variantes_precio == 1                                   # los días de referencia ya son sorteos del generador
-    S = 6
-    tb = _sortear_tableros(con_tablas, d10.dist, d10.diesel, S, seed=11)
-    t = con_tablas.tablas
-    for dow in (0, 3, 6):
-        dias = tb["dias"][dow]
-        for i in (0, 4):
-            for s in range(S):
-                d = dias[tb["D"][dow, i, s]]                                    # V = 1: la fila de Rk es el día de referencia
-                np.testing.assert_array_equal(tb["A"][dow, i, s], np.minimum(t.loads[d, i], COTIZACIONES_MAX_POR_NODO))
-        local = 2
-        esperado = lane_reward(precios_niveles(t.cuant[dias[local]]), 1, d10.dist[..., None], d10.diesel[..., None])
-        np.testing.assert_allclose(tb["Rk"][dow, local], esperado.astype(np.float32), rtol=1e-6)
-    assert tb["Rk"].shape[1] == max(len(d) for d in tb["dias"])
-
-
 # ── El pipeline completo con las tablas del generador ───────────────────────────────────────────────────
 
 @pytest.mark.lento
-def test_entrenar_y_evaluar_con_las_tablas_del_generador(d10, tmp_path, monkeypatch):
+def test_entrenar_y_evaluar_con_las_tablas_del_generador(d10, tmp_path, monkeypatch, s_chico):
     """Un update de PPO con escenarios y tablas del generador (entrenamiento del banco "train", validación del "val"), y la evaluación
     del mismo agente sobre días REALES con esas mismas tablas (el caso del final: entrenado con el generador, evaluado en
     septiembre-octubre)."""
@@ -157,7 +133,7 @@ def test_entrenar_y_evaluar_con_las_tablas_del_generador(d10, tmp_path, monkeypa
         assert {p for p, _, _ in vistos} == {"train", "val"} and all(gen for _, gen, _ in vistos)
         assert all(d == MARKET_DIAS_EPISODIO - 1 for _, _, d in vistos)             # el día es el de la ventana, no un día real
         adjuntar_fuente(m, "datos", tablas="generador", carpeta=tmp_path)
-        df = ev.evaluar_escenarios_simulados(agent, m, None, d10.tm, d10.dist, d10.diesel, N10, avail, p95, M=12, verbose=False)
-        assert {"DRL", "B1", "B2"} <= set(df["metodo"]) and np.isfinite(df["margen"]).all() and (df["dia_abs"] >= 0).all()
+        df = ev.evaluar_escenarios_simulados(agent, m, d10.tm, d10.dist, d10.diesel, N10, avail, p95, M=12, verbose=False)
+        assert {"DRL", "B1", "B2", "B3"} <= set(df["metodo"]) and np.isfinite(df["margen"]).all() and (df["dia_abs"] >= 0).all()
     finally:
         adjuntar_fuente(m, "datos")

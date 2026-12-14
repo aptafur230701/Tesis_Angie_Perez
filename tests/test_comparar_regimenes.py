@@ -35,19 +35,19 @@ def con_bancos(d10, tmp_path):
 
 
 @pytest.mark.lento
-def test_la_comparacion_corre_en_los_tres_regimenes_con_los_mismos_escenarios(d10, con_bancos, monkeypatch):
+def test_la_comparacion_corre_en_los_tres_regimenes_con_los_mismos_escenarios(d10, con_bancos, monkeypatch, s_chico):
     import comparar_regimenes as cr
     from mercado import tablas_generador
     lecturas = []
     original = tablas_generador.cargar_tablas
     monkeypatch.setattr(tablas_generador, "cargar_tablas", lambda *a, **k: lecturas.append(1) or original(*a, **k))
     resumen, crudo = cr.comparar(agente_chico(N10, 0), d10.market, N10, d10.tm, d10.dist, d10.diesel, d10.avail, d10.p95,
-                                 carpeta=con_bancos, M=12, tabla=None, verbose=False)
+                                 carpeta=con_bancos, M=12, verbose=False)
     assert len(lecturas) == 1                                     # los tres regímenes comparten las mismas tablas, leídas una vez
     combos = set(zip(resumen["condicion"], resumen["periodo"]))
     assert combos == {("entrenamiento", "train"), ("entrenamiento", "val"), ("entrenamiento", "test"),
                       ("alterna", "val"), ("alterna", "test"), ("datos", "val"), ("datos", "test")}
-    assert {"DRL", "B1", "B2", "UB-IM"} <= set(resumen["metodo"])
+    assert {"DRL", "B1", "B2", "B3", "UB-IM"} <= set(resumen["metodo"])
     assert np.isfinite(resumen["margen_medio"]).all() and (resumen["n"] > 1).all()
     # mismas semillas: el diseño (nodo de salida) de cada período es el mismo en el régimen de entrenamiento y en el alterna
     for periodo in ("val", "test"):

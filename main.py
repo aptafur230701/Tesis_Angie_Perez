@@ -44,9 +44,8 @@ Ablación de la decisión de precio (--precio, o la variable de entorno PRECIO)
 Repartir la corrida entre máquinas
 ----------------------------------
   SOLO_ENTRENAR=1   entrena y guarda checkpoint, gráfica de PPO, el tiempo de entrenamiento
-                    (tiempo_entrenamiento.json) y las curvas (curvas_entrenamiento.npz); sin tabla de B3 y sin
-                    evaluación.
-  SOLO_BASELINES=1  por tamaño de NODOS: tabla de B3, B1, B2, B3 y UB-IM al caché de la evaluación
+                    (tiempo_entrenamiento.json) y las curvas (curvas_entrenamiento.npz); sin evaluación.
+  SOLO_BASELINES=1  por tamaño de NODOS: B1, B2, B3 y UB-IM al caché de la evaluación
                     (datos/cache_eval/). No entrena, no necesita checkpoints y no borra nada.
   Después, en la MISMA máquina de los baselines (los sorteos de escenarios dependen de ella), con checkpoints/ y
   results/ traídos de las de entrenamiento:
@@ -59,7 +58,6 @@ import argparse
 import json
 import os
 import subprocess
-import tempfile
 import sys
 import threading
 import time
@@ -79,7 +77,6 @@ from config import (
     AM_D_H, AM_N_HEADS, AM_N_LAYERS, AM_D_FF,
 )
 from problem_data import load_matrices
-from baselines.dp_relajada import RejillaDelPlan, cargar_o_calcular_tabla, tabla_vigente
 from evaluation import (
     calcular_baselines, evaluar_escenarios_simulados, imprimir_resumen,
     save_results, plot_diagnostics, plot_ppo_diagnostics,
@@ -206,71 +203,12 @@ def _curvas_entrenamiento_previas(output_dir: str) -> tuple:
         return z["recompensas"].tolist(), z["perdidas"].tolist()
 
 
-class TablaB3EnParalelo:
-    """La tabla V de B3 calculándose en OTRA GPU (subproceso `python -m baselines.dp_relajada`) mientras se entrena: la
-    tabla sirve solo para la evaluación.
-
-    Solo con dos o más GPUs visibles (el entrenamiento usa una) y si la tabla guardada no coincide con
-    los datos. El subproceso ve solo la otra GPU (CUDA_VISIBLE_DEVICES) y deja la tabla en el .npz de siempre; la
-    evaluación espera a que termine y la carga de ahí. Si el subproceso falla, la evaluación la recalcula."""
-
-    def __init__(self, proceso, salida, gpu: str):
-        self.proceso, self.salida, self.gpu = proceso, salida, gpu
-        self.t0 = time.time()
-
-    @staticmethod
-    def lanzar(num_nodes, market_process, time_matrix, distance_arr, diesel_arr):
-        """El subproceso, o None si no hace falta (tabla vigente) o no hay una segunda GPU."""
-        if DEVICE.type != "cuda" or torch.cuda.device_count() < 2:
-            return None
-        if tabla_vigente(market_process, time_matrix, distance_arr, diesel_arr):
-            return None
-        otra = next(i for i in range(torch.cuda.device_count()) if i != DEVICE.index)
-        visibles = os.environ.get("CUDA_VISIBLE_DEVICES")
-        gpu = visibles.split(",")[otra].strip() if visibles else str(otra)   # el índice físico de la otra GPU
-        entorno = dict(os.environ, CUDA_VISIBLE_DEVICES=gpu, PYTHONUNBUFFERED="1")
-        raiz = os.path.dirname(os.path.abspath(__file__))
-        salida = tempfile.TemporaryFile()                  # anónimo, fuera del proyecto: se borra solo al cerrarlo
-        proceso = subprocess.Popen(
-            [sys.executable, "-m", "baselines.dp_relajada", "--num-nodes", str(num_nodes)],
-            cwd=raiz, env=entorno, stdout=salida, stderr=subprocess.STDOUT)
-        print(f"Tabla de B3 (DP): calculándose en paralelo en la GPU {gpu} ({torch.cuda.get_device_name(otra)})")
-        return TablaB3EnParalelo(proceso, salida, gpu)
-
-    def esperar(self) -> None:
-        """Espera al subproceso y muestra su salida."""
-        if self.proceso.poll() is None:
-            print("Tabla de B3 (DP): esperando el cálculo en paralelo...", flush=True)
-        codigo = self.proceso.wait()
-        self.salida.seek(0)
-        salida = self.salida.read().decode("utf-8", errors="replace").strip()
-        self.salida.close()
-        print(f"Tabla de B3 (DP): el cálculo en paralelo (GPU {self.gpu}) terminó "
-              f"{'bien' if codigo == 0 else f'con error (código {codigo}); se recalcula aquí'} "
-              f"a los {time.time() - self.t0:.0f} s de lanzado. Su salida:")
-        for linea in salida.splitlines()[-15:]:
-            print(f"    {linea}")
-
-    def cancelar(self) -> None:
-        if self.proceso.poll() is None:
-            self.proceso.terminate()
-
-
-def _texto_tabla(tabla) -> str:
-    """La tabla V de B3 en una línea del resumen."""
-    if tabla is None:
-        return "no tratable"
-    if isinstance(tabla, RejillaDelPlan):
-        return "no se calcula (B3 planifica cada episodio con el pronóstico)"
-    return f"{tabla.tiempo_calculo:.1f} s"
-
-
 def _evaluate_and_report(
     agent, NUM_NODES, time_matrix,
     distance_arr, diesel_arr, ep_rewards, ep_losses,
     train_time, summary_rows, cwd, label,
     avail_expected_arr=None, reward_global_p95=1.0, market_process=None,
-    semilla_eval=MARKET_SEED_EVAL, tabla_en_paralelo=None, precio="aprendido",
+    semilla_eval=MARKET_SEED_EVAL, precio="aprendido",
 ):
     """Evaluación en los escenarios de prueba + resumen + guardado de archivos.
 
@@ -278,8 +216,8 @@ def _evaluate_and_report(
     (octubre) y la cota UB-IM. Ni el ajuste del proceso, ni el entrenamiento, ni las tablas de los baselines, ni la
     elección del checkpoint usaron esos días.
 
-    La tabla de B3 se carga o se calcula aquí, después de esperar a `tabla_en_paralelo` (TablaB3EnParalelo) si la hay;
-    es None si no es tratable.
+    B2 y B3 planifican con el pronóstico del mercado ajustado del banco de entrenamiento del generador; con la fuente "datos" no
+    corren.
     """
     # Antes de evaluar (decenas de minutos): los archivos de salida tienen que poderse sobrescribir. En Windows
     # un Excel abierto bloquea el archivo y la evaluación se perdería al final.
@@ -290,14 +228,11 @@ def _evaluate_and_report(
                 open(ruta, "r+b").close()
             except PermissionError:
                 raise PermissionError(f"{ruta} está abierto en otro programa (¿Excel?): ciérralo y vuelve a correr")
-    if tabla_en_paralelo is not None:
-        tabla_en_paralelo.esperar()
-    tabla = cargar_o_calcular_tabla(market_process, time_matrix, distance_arr, diesel_arr)
     # B1, B2, B3 y UB-IM no dependen del DRL: se calculan una vez por nº de nodos y se reusan
-    # entre corridas mientras no cambien el proceso, la tabla V ni el diseño.
+    # entre corridas mientras no cambien el proceso, el pronóstico ni el diseño.
     print(f"\n--- Evaluación en los escenarios de prueba ({_texto_prueba(market_process)}) ---")
     sim_df = evaluar_escenarios_simulados(
-        agent, market_process, tabla, time_matrix, distance_arr, diesel_arr, NUM_NODES,
+        agent, market_process, time_matrix, distance_arr, diesel_arr, NUM_NODES,
         avail_expected_arr, reward_global_p95, periodo="test",
         cache_path=_cache_baselines(NUM_NODES, market_process),
         semilla_eval=semilla_eval,
@@ -309,14 +244,12 @@ def _evaluate_and_report(
     print(f"{'='*60}")
     imprimir_resumen(sim_df, f"Escenarios de prueba ({_texto_prueba(market_process)})")
     print(f"\n  Entrenamiento del DRL        : {train_time:.1f} s")
-    print("  Tabla V de B3                : " + _texto_tabla(tabla))
     print(f"{'='*60}")
 
     summary_rows.append({
         "Model":                  label,
         "Node Size":              NUM_NODES,
         "DRL Training Time (s)":  train_time,
-        "DP Table Time (s)":      float("nan") if tabla is None or isinstance(tabla, RejillaDelPlan) else tabla.tiempo_calculo,
     })
 
     excel_path = os.path.join(cwd, f"DRL_Routing_Summary_{label}.xlsx")
@@ -335,7 +268,7 @@ def _evaluate_and_report(
     if precio == "aprendido":                         # con una regla fija no hay decisión de precio que validar
         from validate_pricing import validar_pricing
         validar_pricing(agent, NUM_NODES, time_matrix, distance_arr, diesel_arr,
-                        avail_expected_arr, reward_global_p95, market_process, cwd, tabla=tabla)
+                        avail_expected_arr, reward_global_p95, market_process, cwd)
 
     return sim_df
 
@@ -389,20 +322,9 @@ def _run_one_size(
                                                                              reward_global_p95)
     est_lane = market_process.estadisticas_dow(distance_arr, diesel_arr)   # una vez por nº de nodos
 
-    # La tabla de B3 sale solo de los días de entrenamiento (como el DRL) y se usa solo en la evaluación: con una segunda
-    # GPU se calcula mientras se entrena, y la evaluación la espera.
-    tabla_par = None
-    if not EVAL_ONLY and not _solo_entrenar():
-        tabla_par = TablaB3EnParalelo.lanzar(NUM_NODES, market_process, time_matrix, distance_arr, diesel_arr)
-    try:
-        return _entrenar_y_evaluar(NUM_NODES, cwd, EVAL_ONLY, USE_TRANSFER, EVAL_BEST_CHECKPOINT,
-                            TRANSFER_DE_ESTA_CORRIDA, summary_rows, output_dir, checkpoint_dir, time_matrix,
-                            distance_arr, diesel_arr, avail_expected_arr, reward_global_p95, market_process, est_lane,
-                            tabla_par, PRECIO)
-    except BaseException:
-        if tabla_par is not None:        # el tamaño falló: no dejar el cálculo corriendo solo
-            tabla_par.cancelar()
-        raise
+    return _entrenar_y_evaluar(NUM_NODES, cwd, EVAL_ONLY, USE_TRANSFER, EVAL_BEST_CHECKPOINT,
+                               TRANSFER_DE_ESTA_CORRIDA, summary_rows, output_dir, checkpoint_dir, time_matrix,
+                               distance_arr, diesel_arr, avail_expected_arr, reward_global_p95, market_process, est_lane, PRECIO)
 
 
 def _guardar_historial(output_dir, num_nodes, ep_rewards, ep_losses, segundos, training_log) -> None:
@@ -434,8 +356,7 @@ def _guardar_historial_fallido(output_dir, num_nodes, historial: dict, segundos:
 
 def _entrenar_y_evaluar(NUM_NODES, cwd, EVAL_ONLY, USE_TRANSFER, EVAL_BEST_CHECKPOINT,
                         TRANSFER_DE_ESTA_CORRIDA, summary_rows, output_dir, checkpoint_dir, time_matrix, distance_arr, diesel_arr,
-                        avail_expected_arr, reward_global_p95, market_process, est_lane, tabla_par=None,
-                        precio="aprendido"):
+                        avail_expected_arr, reward_global_p95, market_process, est_lane, precio="aprendido"):
     """Entrenamiento (o carga del checkpoint con EVAL_ONLY) y evaluación de un tamaño (lo llama _run_one_size).
     Devuelve el aviso de NaN del entrenamiento (am_training.resumen_no_finitos) o None."""
     usar_best, aviso_nan = False, None
@@ -491,7 +412,6 @@ def _entrenar_y_evaluar(NUM_NODES, cwd, EVAL_ONLY, USE_TRANSFER, EVAL_BEST_CHECK
         reward_global_p95=reward_global_p95,
         market_process=market_process,
         semilla_eval=MARKET_SEED_EVAL,
-        tabla_en_paralelo=tabla_par,
         precio=precio,
     )
 
@@ -552,37 +472,28 @@ def _verificar_fuentes(node_sizes: list, nombres: list, cwd: str) -> None:
                 raise ValueError(f"{ruta} se entrenó con precio '{entrenado}' y es la fuente del brazo '{regla}'.")
 
 
-def _correr_brazos(brazos: dict, node_sizes: list, cwd: str) -> list:
+def _correr_brazos(brazos: dict, cwd: str) -> list:
     """Corre cada brazo ({precio_<regla>: variables de entorno}) como un `python main.py` aparte (BRAZO=<nombre>), cada
     uno en su GPU, y al terminar escribe results/<N>nodes/ablacion_<N>nodos.xlsx de cada tamaño con los tres brazos
     (de esta corrida o de anteriores).
 
-    La tabla de B3 de cada tamaño (solo para la evaluación) va primero en la cola de la última GPU, y el brazo asignado
-    a esa GPU arranca cuando termina. Con una sola GPU (o en CPU) los brazos van uno tras otro. La salida de cada
+    Cada brazo va a una GPU (en turnos); con menos GPUs que brazos (o en CPU) los de una misma GPU van uno tras otro. La salida de cada
     proceso se ve en la consola con su nombre como prefijo. Devuelve los nombres de los brazos que terminaron bien."""
     asegurar_parametros()                        # antes de lanzar: ningún subproceso reajusta el mercado a la vez
     gpus = gpus_fisicas()
     nombres = list(brazos)
-    gpus_brazos = gpus[:len(nombres)] if len(gpus) > len(nombres) else gpus
-    entorno_tabla = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
-    if gpus[-1] is not None:
-        entorno_tabla["CUDA_VISIBLE_DEVICES"] = gpus[-1]
-    tabla_cmd = lambda N: [sys.executable, "-m", "baselines.dp_relajada", "--num-nodes", str(N)]
-    colas = {g: [] for g in gpus}                 # por GPU: lista de (nombre, cmd, entorno) en orden
-    if gpus[-1] is not None and not _solo_entrenar():      # primero en la cola de la última GPU
-        for N in node_sizes:
-            colas[gpus[-1]].append((f"tabla B3 {N}n", tabla_cmd(N), entorno_tabla))
-    hilos_cpu = str(max(1, (os.cpu_count() or 2) // max(1, min(len(nombres), len(gpus_brazos)))))
+    colas = {}                                    # por GPU: lista de (nombre, cmd, entorno) en orden
+    hilos_cpu = str(max(1, (os.cpu_count() or 2) // max(1, min(len(nombres), len(gpus)))))
     for i, nombre in enumerate(nombres):
-        gpu = gpus_brazos[i % len(gpus_brazos)]
+        gpu = gpus[i % len(gpus)]
         entorno = dict(os.environ, BRAZO=nombre, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8",
                        **{k: str(v) for k, v in brazos[nombre].items()})
         entorno.setdefault("OMP_NUM_THREADS", hilos_cpu)
         if gpu is not None:
             entorno["CUDA_VISIBLE_DEVICES"] = gpu
-        colas[gpu].append((nombre, [sys.executable, os.path.abspath(__file__)], entorno))
+        colas.setdefault(gpu, []).append((nombre, [sys.executable, os.path.abspath(__file__)], entorno))
 
-    print(f"\n{'='*60}\n  Brazos de precio: {len(nombres)} en {len([g for g in gpus if g is not None]) or 'CPU'} GPU(s)")
+    print(f"\n{'='*60}\n  Brazos de precio: {len(nombres)} en {len([g for g in colas if g is not None]) or 'CPU'} GPU(s)")
     for g, cola in colas.items():
         print(f"    GPU {g if g is not None else '(CPU)'}: {' → '.join(n for n, *_ in cola) or '—'}")
     print(f"{'='*60}", flush=True)
@@ -636,8 +547,8 @@ _ENTRADAS_HPO = ("optuna_study.db", "optuna_trials.csv", "best_ppo_hyperparams.j
 def _limpiar_salidas_previas(node_sizes: list, cwd: str) -> None:
     """Corrida sin --precio: borra lo que dejaron corridas anteriores de los tamaños que se van a entrenar, para que
     results/ solo traiga esta corrida. Por tamaño N: results/<N>nodes/ salvo las entradas del HPO, y
-    checkpoints/am_checkpoint_<N>nodes*.pt. No toca otros tamaños (fuente del transfer), la tabla de B3
-    (baselines/datos/) ni nada de los brazos de la ablación (precio_<regla>: solo los borra _limpiar_brazos)."""
+    checkpoints/am_checkpoint_<N>nodes*.pt. No toca otros tamaños (fuente del transfer), el pronóstico
+    de B2 y B3 (baselines/datos/) ni nada de los brazos de la ablación (precio_<regla>: solo los borra _limpiar_brazos)."""
     import glob
     import shutil
 
@@ -707,14 +618,14 @@ def _texto_prueba(market) -> str:
 
 
 def _imprimir_mercado() -> None:
-    """La fuente del mercado de la corrida (config.py), en el log: de ella depende qué son los escenarios, las tablas y B3."""
+    """La fuente del mercado de la corrida (config.py), en el log: de ella depende qué son los escenarios, las tablas y si corren B2 y B3."""
     import config
     tablas = config.TABLAS_MERCADO or config.FUENTE_MERCADO
     texto = f"Mercado: fuente={config.FUENTE_MERCADO}"
     if config.FUENTE_MERCADO == "generador":
         texto += f" | régimen={config.REGIMEN_MERCADO} | bancos={config.BANCOS_DIR}"
-    print(f"{texto} | tablas de agente y baselines={tablas} | B3 "
-          f"{'con memoria del mercado (plan por episodio)' if tablas == 'generador' else 'con tabla global (días reales)'}", flush=True)
+    print(f"{texto} | tablas de agente y baselines={tablas} | B2 y B3 "
+          f"{'con memoria del mercado (plan por episodio)' if tablas == 'generador' else 'no corren (sin banco para el pronóstico)'}", flush=True)
 
 
 def _imprimir_entorno() -> None:
@@ -740,21 +651,19 @@ def _anunciar_tamano(i: int, node_sizes: list) -> None:
 
 
 def _baselines_de_un_tamano(num_nodes: int) -> None:
-    """SOLO_BASELINES=1, un tamaño: tabla de B3, B1, B2, B3 y UB-IM al caché que lee la evaluación."""
+    """SOLO_BASELINES=1, un tamaño: B1, B2, B3 y UB-IM al caché que lee la evaluación."""
     print(f"\n{'='*60}\n  Baselines — {num_nodes} nodos\n{'='*60}", flush=True)
     t0 = time.time()
     time_matrix, _, _, distance_arr, diesel_arr, *_ = load_matrices(num_nodes)
     asegurar_parametros()
     market = MarketProcess(num_nodes)
     adjuntar_fuente(market)               # los baselines ven la misma fuente y las mismas tablas que la corrida
-    tabla = cargar_o_calcular_tabla(market, time_matrix, distance_arr, diesel_arr)
-    df = calcular_baselines(market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes, periodo="test",
+    df = calcular_baselines(market, time_matrix, distance_arr, diesel_arr, num_nodes, periodo="test",
                             cache_path=_cache_baselines(num_nodes, market), semilla_eval=MARKET_SEED_EVAL)
     print(f"\n  Margen medio (USD) en los escenarios de prueba, {num_nodes} nodos:")
     for metodo, margen in df.groupby("metodo", sort=False)["margen"].mean().items():
         print(f"    {metodo:<6} {margen:8.1f}")
     print(f"    UB-IM  {df['ub_im'].mean():8.1f}")
-    print("  Tabla V de B3: " + _texto_tabla(tabla))
     print(f"  Tiempo del tamaño: {(time.time() - t0) / 60:.1f} min → {_cache_baselines(num_nodes, market)}", flush=True)
 
 
@@ -791,12 +700,10 @@ def main():
     # ──────────────────────────────────────────────────────────────────────────
 
     # Antes de borrar o calcular nada: con FUENTE_MERCADO=generador (o TABLAS_MERCADO=generador) están los bancos que se van a leer.
-    # Los que faltan se generan (un solo banco de 194 nodos por régimen y período, que sirve a todos los tamaños de NODE_SIZES). Por defecto
-    # usa los núcleos que la máquina asignó, limitados por la RAM libre (~1,5 GB cada uno); BANCOS_PROCESOS=N fija el número y
+    # Los que faltan se generan en la GPU (un solo banco de 194 nodos por régimen y período, que sirve a todos los tamaños de NODE_SIZES);
     # GENERAR_BANCOS=0 desactiva la generación (falla si falta alguno).
     verificar_bancos(NODE_SIZES, entrenar=not EVAL_ONLY and os.environ.get("SOLO_BASELINES", "0") != "1",
-                     generar=os.environ.get("GENERAR_BANCOS", "1") != "0",
-                     procesos=int(os.environ["BANCOS_PROCESOS"]) if os.environ.get("BANCOS_PROCESOS") else None)
+                     generar=os.environ.get("GENERAR_BANCOS", "1") != "0")
 
     cwd = os.path.dirname(os.path.abspath(__file__))
     if not BRAZO:
@@ -830,7 +737,7 @@ def main():
             if USE_TRANSFER:
                 _verificar_fuentes(NODE_SIZES, list(brazos), cwd)     # antes de borrar nada
             _limpiar_brazos(NODE_SIZES, list(brazos), cwd)
-        ok = _correr_brazos(brazos, NODE_SIZES, cwd)
+        ok = _correr_brazos(brazos, cwd)
         if len(ok) < len(brazos):
             sys.exit(1)
         return

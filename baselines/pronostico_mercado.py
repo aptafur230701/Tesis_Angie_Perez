@@ -1,7 +1,7 @@
 """
 baselines/pronostico_mercado.py
 ===============================
-Pronóstico del mercado para B3 con memoria: estimado del banco de entrenamiento por regresión y conteo (no se leen los
+Pronóstico del mercado para B2 y B3: estimado del banco de entrenamiento por regresión y conteo (no se leen los
 parámetros del generador).
 
 Primera parte: descomposición del exceso de una lane respecto a su media por día de la semana en cuatro componentes,
@@ -9,7 +9,8 @@ las que el generador usa para dar memoria al mercado:
     E[i, j] ≈ n + h[i] + g[j] + o[i, j]
     n  nivel de la red (media de todas las lanes presentes),
     h  nivel del hub de origen i,   g  nivel del hub de destino j,   o  parte propia de la lane.
-La diagonal (i → i, cargas locales) es una lane más. Todo en numpy, con cualquier forma de lote delante de (N, N).
+La diagonal (i → i, cargas locales) es una lane más. Esta parte es numpy, con cualquier forma de lote delante de (N, N): la usa el
+ajuste (una vez, sobre el banco) y la descomposición del único tablero observado de cada plan. El sorteo del pronóstico es torch.
 """
 
 import numpy as np
@@ -58,7 +59,9 @@ import os
 import tempfile
 from dataclasses import dataclass, fields
 
-from config import MARKET_DIAS_EPISODIO, UBDP_TABLA_PATH
+import torch
+
+from config import MARKET_DIAS_EPISODIO
 
 _VERSION = "pronostico-v1"
 _K_FORMA = (0, 1, 3, 4, 5)       # cuantiles que se describen como log(cuantil_k / mediana), la mediana es la columna 2
@@ -124,11 +127,8 @@ def firma_pronostico(banco, lags: int) -> str:
 
 
 def pronostico_path(num_nodes: int) -> str:
-    """Ruta absoluta del .npz del pronóstico de `num_nodes` nodos, junto a las tablas V de la DP (baselines/datos/) y distinto
-    de ellas."""
-    from baselines.dp_relajada import _CWD
-    carpeta = os.path.dirname(os.path.join(_CWD, UBDP_TABLA_PATH.format(n=num_nodes)))
-    return os.path.join(carpeta, f"pronostico_{num_nodes}nodos_tablas-generador.npz")
+    """Ruta absoluta del .npz del pronóstico de `num_nodes` nodos (baselines/datos/)."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", f"pronostico_{num_nodes}nodos_tablas-generador.npz")
 
 
 def _escalar(A, l):
@@ -272,12 +272,12 @@ def cargar_o_ajustar_pronostico(market, path: str = None, verbose: bool = True) 
         with np.load(path, allow_pickle=False) as z:
             if str(z["firma"]) == firma:
                 if verbose:
-                    print(f"Pronóstico del mercado (B3): cargado de {path}")
+                    print(f"Pronóstico del mercado (B2 y B3): cargado de {path}")
                 return ParametrosPronostico.de_arreglos(z)
         if verbose:
-            print(f"Pronóstico del mercado (B3): {path} no coincide con el banco actual; se reajusta.")
+            print(f"Pronóstico del mercado (B2 y B3): {path} no coincide con el banco actual; se reajusta.")
     if verbose:
-        print(f"Pronóstico del mercado (B3): ajustando del banco de entrenamiento ({market.num_nodes} nodos)...", flush=True)
+        print(f"Pronóstico del mercado (B2 y B3): ajustando del banco de entrenamiento ({market.num_nodes} nodos)...", flush=True)
     params = ajustar_pronostico(banco, lags)
     guardar_pronostico(params, path)
     return params
@@ -295,10 +295,11 @@ _TOPE_LOG = 15.0      # exp(15) ≈ 3,3 millones: solo evita desbordes si un sor
 
 @dataclass
 class TablerosPronostico:
-    """Tableros sorteados para L días (rezagos 0 … L − 1) y S sorteos: lo que la DP promedia para armar su tabla."""
-    loads: np.ndarray       # (L, S, N, N) int32
-    cuant: np.ndarray       # (L, S, N, N, 6) float32, ordenados; la columna 2 es la mediana
-    ltr: np.ndarray         # (L, S, N) float64
+    """Tableros sorteados para L días (rezagos 0 … L − 1) y S sorteos: lo que la DP promedia para armar su tabla. Tensores del
+    dispositivo en que se sortearon."""
+    loads: torch.Tensor     # (L, S, N, N) int32
+    cuant: torch.Tensor     # (L, S, N, N, 6) float32, ordenados; la columna 2 es la mediana
+    ltr: torch.Tensor       # (L, S, N) float64
 
 
 def _raiz(cov) -> np.ndarray:
@@ -312,7 +313,7 @@ def _a_numpy(x) -> np.ndarray:
 
 
 class ModeloPronostico:
-    """Pronóstico del mercado de B3: `tableros(estado, fila, n_lags, S, semilla)` → `TablerosPronostico`.
+    """Pronóstico del mercado de B2 y B3: `tableros(estado, fila, n_lags, S, semilla, device)` → `TablerosPronostico`.
 
     `params` son los `ParametrosPronostico` estimados del banco de entrenamiento y `tablas` las `TablasGenerador` (solo se
     usan `ltr (R, N)` y `dias_por_dow`: el LTR de otros nodos no es predecible y se sortea de los días de referencia)."""
@@ -327,6 +328,7 @@ class ModeloPronostico:
         reposo = np.exp(self._w_medio)[..., None] * np.exp(self._con_mediana(p.mu_s))        # precio medio de la lane
         self._reposo = np.where(self._con_precio[..., None], reposo, 0.0).astype(np.float32)
         self._raices = {}
+        self._tt = {}                                                       # parámetros como tensores, por dispositivo (`tableros`)
 
     @staticmethod
     def _con_mediana(forma5):
@@ -342,21 +344,35 @@ class ModeloPronostico:
             self._raices[k] = _raiz(getattr(self.params, campo)[x][lag])
         return self._raices[k]
 
-    def _componentes(self, obs, x, lag, S, rng, indice=None):
-        """Componentes (n, h, g, o) de un día a `lag` días: memoria · observado (+ índice en h de precio) + ruido."""
-        p, N = self.params, self.params.num_nodes
-        n = p.phi_n[x][lag] * obs["n"] + p.sd_n[x][lag] * rng.standard_normal(S)
-        h = p.phi_h[x][lag] * obs["h"] + rng.standard_normal((S, N)) @ self._A("cov_h", x, lag).T
-        if indice is not None:
-            h = h + p.psi_h_w[lag] * indice
-        g = p.phi_g[x][lag] * obs["g"] + rng.standard_normal((S, N)) @ self._A("cov_g", x, lag).T
-        o = p.phi_o[x][lag] * obs["o"] + p.sd_o[x][lag] * rng.standard_normal((S, N, N))
-        return recomponer(n, h, g, o)
+    # ── El muestreo, en el dispositivo ───────────────────────────────────────
 
-    def tableros(self, estado, fila: int, n_lags: int, S: int, semilla: int) -> TablerosPronostico:
-        """`n_lags` días (el rezago 0 es hoy) × `S` sorteos, condicionados en la fila `fila` del estado observado."""
-        p, N = self.params, self.params.num_nodes
-        rng = np.random.default_rng(semilla)
+    def _tensores(self, dev) -> dict:
+        """Los parámetros del pronóstico como tensores de `dev` (float64; una vez por dispositivo)."""
+        k = str(dev)
+        if k not in self._tt:
+            p = self.params
+            T = lambda a, dt=torch.float64: torch.as_tensor(np.asarray(a), dtype=dt, device=dev)
+            t = dict(mu_y=T(p.mu_y), mu_w=T(p.mu_w), pi=T(p.pi), w_medio=T(self._w_medio), con_precio=T(self._con_precio, torch.bool),
+                     reposo=T(self._reposo, torch.float32), A_forma=T(self._A_forma), mu_s=T(p.mu_s), psi=T(p.psi_h_w),
+                     ltr=T(self.tablas.ltr), dias=[T(a, torch.long) for a in self.tablas.dias_por_dow])
+            for x in _X:
+                for lag in range(p.lags + 1):
+                    t[(x, lag)] = dict(phi_n=float(p.phi_n[x][lag]), sd_n=float(p.sd_n[x][lag]), phi_o=float(p.phi_o[x][lag]),
+                                       sd_o=float(p.sd_o[x][lag]), phi_h=T(p.phi_h[x][lag]), phi_g=T(p.phi_g[x][lag]),
+                                       A_h=T(self._A("cov_h", x, lag)), A_g=T(self._A("cov_g", x, lag)))
+            self._tt[k] = t
+        return self._tt[k]
+
+    def tableros(self, estado, fila: int, n_lags: int, S: int, semilla: int, device) -> TablerosPronostico:
+        """`n_lags` días (el rezago 0 es hoy) × `S` sorteos, condicionados en la fila `fila` del estado observado, sorteados en `device`
+        con un `torch.Generator` propio sembrado con `semilla`: el mismo estado y la misma semilla dan los mismos tableros, sin
+        importar qué más se calcule en `device`. Devuelve tensores de `device`: loads (L, S, N, N) int32, cuant (L, S, N, N, 6) float32 y
+        ltr (L, S, N) float64. El estado observado de la fila (un solo tablero) se descompone en numpy."""
+        p, N, dev = self.params, self.params.num_nodes, torch.device(device)
+        t = self._tensores(dev)
+        g = torch.Generator(device=dev)
+        g.manual_seed(int(semilla))
+        normal = lambda *forma: torch.randn(*forma, generator=g, device=dev, dtype=torch.float64)
         dow0 = int(_a_numpy(estado.dow)[fila])
         cargas = _a_numpy(estado.cargas)[fila].astype(np.int64)
         p50 = _a_numpy(estado.p50)[fila].astype(np.float64)
@@ -365,38 +381,50 @@ class ModeloPronostico:
         zw0 = z0 & (p50 > 0)
         obs = {"y": descomponer(*exceso(np.log(np.where(z0, cargas, 1.0)), z0, p.mu_y, dow0)),
                "w": descomponer(*exceso(np.log(np.where(zw0, p50, 1.0)), zw0, p.mu_w, dow0))}
+        obs = {x: {c: torch.as_tensor(np.asarray(v), dtype=torch.float64, device=dev) for c, v in d.items()} for x, d in obs.items()}
+        z0_t, cargas_t, p50_t = (torch.as_tensor(a, device=dev) for a in (z0, cargas.astype(np.float64), p50))
+        indice_t = torch.as_tensor(indice, device=dev)
+        tope = float(np.exp(_TOPE_LOG))
 
-        loads = np.zeros((n_lags, S, N, N), dtype=np.int32)
-        cuant = np.zeros((n_lags, S, N, N, 6), dtype=np.float32)
-        ltr = np.zeros((n_lags, S, N))
+        def componentes(x, lag, o, con_indice=False):
+            q = t[(x, lag)]
+            n = q["phi_n"] * o["n"] + q["sd_n"] * normal(S)
+            h = q["phi_h"] * o["h"] + normal(S, N) @ q["A_h"].T
+            if con_indice:
+                h = h + t["psi"][lag] * indice_t
+            gg = q["phi_g"] * o["g"] + normal(S, N) @ q["A_g"].T
+            oo = q["phi_o"] * o["o"] + q["sd_o"] * normal(S, N, N)
+            return recomponer(n, h, gg, oo)
+
+        loads = torch.zeros((n_lags, S, N, N), dtype=torch.int32, device=dev)
+        cuant = torch.zeros((n_lags, S, N, N, 6), dtype=torch.float32, device=dev)
+        ltr = torch.zeros((n_lags, S, N), dtype=torch.float64, device=dev)
         for l in range(n_lags):
             dow = (dow0 + l) % 7
             lag = min(l, p.lags)
             if l == 0:
-                presente = np.broadcast_to(z0, (S, N, N))
-                carga = np.broadcast_to(cargas, (S, N, N))
-                mediana = np.broadcast_to(p50, (S, N, N))
+                presente = z0_t.expand(S, N, N)
+                carga = cargas_t.expand(S, N, N)
+                mediana = p50_t.expand(S, N, N)
             else:
-                prob = np.clip(p.pi[dow] + (z0 - p.pi[dow0]) * p.lam[lag], 0.0, 1.0)
-                presente = rng.random((S, N, N)) < prob
-                y = p.mu_y[dow] + self._componentes(obs["y"], "y", lag, S, rng)
-                carga = np.minimum(np.maximum(1.0, np.round(np.exp(np.minimum(y, _TOPE_LOG)))), np.exp(_TOPE_LOG))
-                w_dow = np.where(p.mu_w[dow] != 0, p.mu_w[dow], self._w_medio)
-                w = w_dow + self._componentes(obs["w"], "w", lag, S, rng, indice)
-                mediana = np.where(self._con_precio, np.exp(np.minimum(w, _TOPE_LOG)), 0.0)
-            loads[l] = np.where(presente, carga, 0)
-            # Cuantiles: la mediana por la forma sorteada; abajo y arriba de la mediana se ordenan por separado, así la columna 2
-            # es exactamente la mediana. Donde no hay cargas (días futuros) la lane toma su precio medio, como en las tablas.
-            forma = p.mu_s + rng.standard_normal((S, N, N, 5)) @ self._A_forma.T
-            c5 = mediana[..., None] * np.exp(forma)
-            bajo = np.sort(np.minimum(c5[..., :2], mediana[..., None]), axis=-1)
-            alto = np.sort(np.maximum(c5[..., 2:], mediana[..., None]), axis=-1)
-            c6 = np.concatenate([bajo, mediana[..., None], alto], axis=-1).astype(np.float32)
+                prob = torch.clamp(t["pi"][dow] + (z0_t.double() - t["pi"][dow0]) * float(p.lam[lag]), 0.0, 1.0)
+                presente = torch.rand((S, N, N), generator=g, device=dev, dtype=torch.float64) < prob
+                y = t["mu_y"][dow] + componentes("y", lag, obs["y"])
+                carga = torch.clamp(torch.round(torch.exp(torch.clamp(y, max=_TOPE_LOG))), min=1.0, max=tope)
+                w_dow = torch.where(t["mu_w"][dow] != 0, t["mu_w"][dow], t["w_medio"])
+                w = w_dow + componentes("w", lag, obs["w"], con_indice=True)
+                mediana = torch.where(t["con_precio"], torch.exp(torch.clamp(w, max=_TOPE_LOG)), torch.zeros_like(w))
+            loads[l] = torch.where(presente, carga, torch.zeros_like(carga)).to(torch.int32)
+            forma = t["mu_s"] + normal(S, N, N, 5) @ t["A_forma"].T
+            c5 = mediana[..., None] * torch.exp(forma)
+            bajo = torch.sort(torch.minimum(c5[..., :2], mediana[..., None]), dim=-1).values
+            alto = torch.sort(torch.maximum(c5[..., 2:], mediana[..., None]), dim=-1).values
+            c6 = torch.cat([bajo, mediana[..., None], alto], dim=-1).float()
             if l > 0:
-                c6 = np.where(presente[..., None], c6, self._reposo)
-            cuant[l] = np.where(self._con_precio[..., None] | (l == 0), c6, 0.0)
-            fila_ref = rng.choice(self.tablas.dias_por_dow[dow], size=S)
-            ltr[l] = np.asarray(self.tablas.ltr)[fila_ref]
+                c6 = torch.where(presente[..., None], c6, t["reposo"])
+            cuant[l] = torch.where(t["con_precio"][..., None] | (l == 0), c6, torch.zeros_like(c6))
+            dias = t["dias"][dow]
+            ltr[l] = t["ltr"][dias[torch.randint(0, len(dias), (S,), generator=g, device=dev)]]
         return TablerosPronostico(loads=loads, cuant=cuant, ltr=ltr)
 
 

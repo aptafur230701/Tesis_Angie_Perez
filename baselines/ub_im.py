@@ -6,7 +6,7 @@ y Sun, 2010): revela de antemano todo el mercado del episodio — las cargas pub
 ubicación a de la aceptación de cada día — pero NO la oferta del competidor en cada carga, que es privada. Cada
 cotización se gana con P_k = σ(a − b·logit(u_k)), como en el entorno. Resuelve, para MUCHOS escenarios a la vez en el dispositivo
 (la GPU en el servidor), el valor esperado de la mejor política adaptativa que conoce ese mercado completo, mediante
-una DP hacia atrás. Los demás baselines viven en baselines/politicas.py y baselines/dp_relajada.py.
+una DP hacia atrás. Los demás baselines viven en baselines/politicas.py (B1) y baselines/b2_b3_memoria.py (B2 y B3).
 
 Ninguna política causal conoce los tableros futuros, así que el valor esperado de toda política (DRL, B1–B3) en un
 escenario es ≤ UB-IM de ese escenario. La cota es en valor esperado sobre los competidores: en un escenario concreto, con suerte en

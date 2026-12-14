@@ -15,7 +15,7 @@ DP) para que el plan de cada uno de los 128 estados × días de mercado se calcu
     reacciona al del día siguiente). Es la misma recursión de la DP de B3 (intentos de cotización con el mismo tablero, retorno vacío,
     reposicionamiento) con el valor de continuación promediado con la transición del mercado.
   · `valor_de_b3`: el valor EXACTO (sin Monte Carlo del mercado) de la política de B3 con memoria: en cada llegada, el plan del día
-    sale de `plan_de_episodio` con el pronóstico exacto de las marginales de la cadena; con ese plan decide (la regla de `PoliticaB3`:
+    sale de `planes_de_episodios` con el pronóstico exacto de las marginales de la cadena; con ese plan decide (la regla de `PoliticaB3`:
     el destino y el nivel que alcanzan el mayor valor creído, empates por el índice menor) y su valor REAL se evalúa con la transición
     verdadera del mercado.
 """
@@ -27,14 +27,14 @@ from unittest import mock
 import numpy as np
 import torch
 
-from baselines import dp_relajada as dpr
 from baselines import plan_episodio as pe
 from baselines.estado_mercado import EstadoMercado
-from baselines.plan_episodio import PlanEstatico, plan_de_episodio, tab_del_pronostico
+from baselines.plan_episodio import PlanEstatico, _tableros_del_plan, planes_de_episodios
 from baselines.pronostico_mercado import TablerosPronostico
 from config import ACEPTACION_A0, ACEPTACION_B, ACEPTACION_GAMMA, COTIZACIONES_MAX_POR_NODO, MAX_DURATION
-from baselines.dp_relajada import franjas_rechazo
-from pricing import ubicacion_aceptacion
+from baselines.plan_episodio import franjas_rechazo
+from pricing import U_NIVELES_ARR
+from problem_data import lane_reward
 from routing_env import vacio_permitido
 
 N = 3
@@ -55,9 +55,8 @@ class MercadoJuguete:
         self.horas, self.rechazos = horas, rechazos
         self.dias_mercado = int(horas // 14) + 1                    # = MARKET_DIAS_EPISODIO con estas reglas
         self.dist, self.diesel = DIST, DIESEL
-        # Lo único que el plan lee del mercado: la ubicación de aceptación con la creencia y la pendiente b creída.
-        self.market = SimpleNamespace(ubicacion=lambda ltr: ubicacion_aceptacion(ltr, 1.0, ACEPTACION_A0, ACEPTACION_GAMMA),
-                                      b_creida=ACEPTACION_B)
+        # Lo único que el plan lee del mercado: la aceptación con la creencia (a0, γ, b) y el LTR de referencia.
+        self.market = SimpleNamespace(ltr_ref=1.0, a0_creida=ACEPTACION_A0, gamma_creida=ACEPTACION_GAMMA, b_creida=ACEPTACION_B)
         red = np.array([[(1 + phi_red) / 2, (1 - phi_red) / 2], [(1 - phi_red) / 2, (1 + phi_red) / 2]])
         lane = np.array([[1 - p01, p01], [1 - p11, p11]])
         P = red
@@ -93,15 +92,18 @@ class MercadoJuguete:
 
     def decodificar(self, estado, fila) -> int:
         """El estado de mercado que muestra el tablero de hoy (las cargas dan la presencia y la mediana de una lane, la red)."""
-        cargas, p50 = estado.cargas[fila].numpy(), estado.p50[fila].numpy()
+        cargas, p50 = np.asarray(estado.cargas[fila]), np.asarray(estado.p50[fila])        # tensores, o numpy (planes por lotes)
         i0, j0 = LANES[0]
         red = int(abs(p50[i0, j0] - TARIFA_BASE[0] * 1.15) < abs(p50[i0, j0] - TARIFA_BASE[0] * 0.85))
         return red * 64 + sum(int(cargas[i, j] > 0) << l for l, (i, j) in enumerate(LANES))
 
     def _armar(self, s) -> dict:
-        """Los tableros del plan (`tab_del_pronostico`) del estado s sin las dimensiones de lag y sorteo: A (N, N), P (N, K), Rk (N, N, K), R0."""
-        t = tab_del_pronostico(self.tablero(s), self.market, DIST, DIESEL, torch.device("cpu"))
-        return dict(A=t["A"][0, :, 0, :].numpy(), P=t["P"][0, :, 0, :].numpy(), Rk=t["Rk"][0, 0].numpy(), R0=t["R0"].numpy())
+        """Los tableros del plan (`_tableros_del_plan`) del estado s sin las dimensiones de lag y sorteo: A (N, N), P (N, K), Rk (N, N, K), R0."""
+        est = SimpleNamespace(device=torch.device("cpu"), u_niv=torch.as_tensor(U_NIVELES_ARR, dtype=torch.float64),
+                              dist_t=torch.as_tensor(DIST)[..., None], diesel_t=torch.as_tensor(DIESEL)[..., None])
+        A, P, Rk = _tableros_del_plan(est, self.market, self.tablero(s))
+        return dict(A=A[0, :, 0, :].numpy(), P=P[0, :, 0, :].numpy(), Rk=Rk[0, :, :, 0, :].permute(1, 2, 0).numpy(),
+                    R0=lane_reward(np.zeros_like(DIST), 0, DIST, DIESEL).astype(np.float32))
 
     # ── la cadena ────────────────────────────────────────────────────────────
     def matriz_transicion(self) -> np.ndarray:
@@ -116,7 +118,7 @@ class MercadoJuguete:
 
 
 class ModeloJuguete:
-    """Pronóstico exacto del juguete: el mismo método `tableros` que `ModeloPronostico`, sin estimar nada. El rezago 0 es el
+    """Pronóstico exacto del juguete: el mismo método `tableros` que `ModeloPronostico` (en numpy: el plan lo pasa al dispositivo), sin estimar nada. El rezago 0 es el
     tablero observado; el rezago l sortea S estados de las marginales exactas P^l[hoy, ·] (muestreo sistemático)."""
 
     def __init__(self, mj: MercadoJuguete):
@@ -129,7 +131,7 @@ class ModeloJuguete:
     def firma(self) -> str:
         return "juguete"
 
-    def tableros(self, estado, fila: int, n_lags: int, S: int, semilla: int) -> TablerosPronostico:
+    def tableros(self, estado, fila: int, n_lags: int, S: int, semilla: int, device=None) -> TablerosPronostico:
         mj = self.mj
         hoy = mj.decodificar(estado, fila)
         rng = np.random.default_rng(semilla)
@@ -229,7 +231,7 @@ def _reglas_del_juguete(mj):
     """Las reglas del episodio del juguete en el código de producción del plan (que las lee de módulos): horizonte, días de mercado
     y rechazos por visita. Con los valores por defecto del juguete no cambia nada."""
     with mock.patch.object(pe, "MAX_DURATION", mj.horas), mock.patch.object(pe, "MARKET_DIAS_EPISODIO", mj.dias_mercado), \
-            mock.patch.object(pe, "COTIZACIONES_MAX_POR_NODO", mj.rechazos), mock.patch.object(dpr, "COTIZACIONES_MAX_POR_NODO", mj.rechazos):
+            mock.patch.object(pe, "COTIZACIONES_MAX_POR_NODO", mj.rechazos):
         yield
 
 
@@ -241,6 +243,8 @@ def valor_de_b3(mj: MercadoJuguete, T, dt, S, semilla, casa=0) -> np.ndarray:
         est = PlanEstatico(T, DIST, DIESEL, torch.device("cpu"), dt=dt)
         Vb = np.zeros((mj.dias_mercado, mj.M, N, est.Ns))
         for q0 in range(mj.dias_mercado):
-            for m in range(mj.M):
-                Vb[q0, m] = plan_de_episodio(modelo, est, mj.market, mj.estado(m, q0), 0, casa, S, semilla).double().numpy()
+            # Los M estados de hoy de este día, como un lote de M filas: la ruta de producción (planes por lotes).
+            e = [mj.estado(m, q0) for m in range(mj.M)]
+            estado = EstadoMercado(*(torch.cat([getattr(x, c) for x in e]) for c in ("cargas", "p50", "indice", "dow", "dia")))
+            Vb[q0] = planes_de_episodios(modelo, est, mj.market, estado, range(mj.M), [casa] * mj.M, S, semilla).double().numpy()
     return _recursion(mj, T, dt, casa, Vb)

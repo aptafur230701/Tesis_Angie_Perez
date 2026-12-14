@@ -8,28 +8,29 @@ Evaluación posterior al entrenamiento:
   · resumen_metodos              — márgenes, gaps, aceptación y métricas operativas por método
   · save_results, plot_*         — Excel y figuras
 
-Split temporal (config.periodos): el proceso de mercado, el DRL y las tablas de B2 y B3 salen solo de los días
+Split temporal (config.periodos): el proceso de mercado, el DRL y el pronóstico de B2 y B3 salen solo de los días
 de entrenamiento; la validación (sep) elige el checkpoint; aquí se reporta sobre prueba (oct). La única
 cota es UB-IM (información del mercado), que se resuelve escenario a escenario con el escenario evaluado.
 
 Arnés único: cada política corre sobre TODOS los episodios a la vez en
 `VectorRoutingEnv`, en el dispositivo (la GPU en el servidor). En cada paso la política elige destino y precio
 para las filas activas; si la carga se pierde, vuelve a decidir en el mismo nodo con la lane enmascarada. El DRL
-decide en un solo forward batcheado y los baselines (B1, B2, B3, baselines/politicas.py) también deciden para
-todas las filas a la vez, con la `ObsLote` del entorno (máscara, tablero observado, nodo y hora). Nadie
+decide en un solo forward batcheado y los baselines (B1: baselines/politicas.py; B2 y B3: baselines/b2_b3_memoria.py) también
+deciden para todas las filas a la vez, con la `ObsLote` del entorno (máscara, tablero observado, nodo y hora; B2 y B3, además, el
+mercado publicado hoy). Nadie
 ve el competidor. Todos los métodos corren sobre el MISMO `Escenarios` (los
 mismos tableros y competidores: números aleatorios comunes).
 
 Métodos reportados:
   · DRL                  — destino y precio del DRL.
   · B1, B2, B3           — destino del baseline, precio con REGLA_PRECIO_BASELINES (miope).
-Si la tabla de la DP es "no tratable" a ese tamaño (tabla None, baselines/dp_relajada.py), B3 no se calcula y el
-resumen lo reporta como "no tratable" (un resultado válido, no un error).
+B2 y B3 planifican con el pronóstico del mercado a partir del tablero de hoy, que se estima del banco de entrenamiento del generador:
+con la fuente "datos" (días reales) no hay banco y solo corren B1 y la cota.
 
 El margen de una ruta es la suma del reward de cada lane en USD con el precio cotizado
 (env.last_raw_reward: p·d − c si se ganó la carga, −c si fue VACÍO, 0 en un rechazo).
 
-El harness también sabe correr "DRL-dest+<regla>" (destino del DRL, precio con mediana, miope o la tabla de B3): solo lo
+El harness también sabe correr "DRL-dest+<regla>" (destino del DRL, precio con mediana, miope o el plan de B3): solo lo
 usa validate_pricing; el aporte del precio se reporta con la ablación (comparar_ablacion.py).
 """
 
@@ -43,19 +44,17 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from config import (
     DEVICE, MAX_DURATION, MARKET_DIAS_EPISODIO,
-    MARKET_SEED_EVAL, MARKET_M_EVAL_WORLDS, REGLA_PRECIO_BASELINES, REPOSICION_MAX_MILLAS, UBIM_DT_HORAS,
+    MARKET_SEED_EVAL, MARKET_M_EVAL_WORLDS, PENALIZACION_USD, REGLA_PRECIO_BASELINES, REPOSICION_MAX_MILLAS, UBIM_DT_HORAS,
     REWARD_SCALE_FACTOR, get_val_worlds, get_test_worlds,
 )
-from baselines.politicas import (
-    ObsLote, PoliticaB1, PoliticaB2, PoliticaB3, calcular_ev_esperado, cotizar_regla,
-)
-from baselines.b3_memoria import PoliticaB3Memoria
+from baselines.politicas import ObsLote, PoliticaB1, cotizar_regla
+from baselines.b2_b3_memoria import PoliticaB2, PoliticaB3
 from baselines.pronostico_mercado import ModeloPronostico, cargar_o_ajustar_pronostico
 from greedy_rollout import EntradasAgente, construir_features, contexto_agente
 from model.encoder import COT_COLS
 from pricing import REGLAS_PRECIO, U_NIVELES_ARR, N_NIVELES, prob_ganar, prob_ganar_t, ubicacion_aceptacion_t, precios_niveles_t
 from routing_env import VectorRoutingEnv
-from baselines.dp_relajada import FRAC_MEMORIA_LIBRE, PENALIZACION_USD, es_falta_de_memoria, memoria_libre
+from memoria_gpu import FRAC_MEMORIA_LIBRE, es_falta_de_memoria, memoria_libre
 from reglas_precio import crear_regla
 from config import COTIZACIONES_MAX_POR_NODO
 from baselines.ub_im import solve_ub_im_lote
@@ -70,16 +69,16 @@ _PRECIO_TRAMO = "El que maximiza la ganancia esperada del tramo, sin mirar los s
 NOMBRE = {
     "DRL": "DRL (modelo propuesto)",
     "B1": "B1 · Mejor tramo inmediato",
-    "B2": "B2 · Plan con promedios",
+    "B2": "B2 · Plan con valores esperados",
     "B3": "B3 · Programación dinámica",
     "UB-IM": "Máximo teórico (información del mercado)",
 }
 DECISION = {
     "DRL": ("El DRL, pensando en todo el ciclo", "El DRL, según el mercado del día"),
     "B1": ("La ciudad con mayor ganancia esperada en el próximo tramo", _PRECIO_TRAMO),
-    "B2": ("En cada ciudad replanifica el resto de la ruta con cargas y tarifas promedio", _PRECIO_TRAMO),
-    "B3": ("Tabla de programación dinámica calculada con el mercado promedio",
-           f"El de la misma tabla (hasta {COTIZACIONES_MAX_POR_NODO} intentos por ciudad)"),
+    "B2": ("En cada ciudad replanifica el resto de la ruta con las cargas y tarifas que espera del mercado de hoy", _PRECIO_TRAMO),
+    "B3": ("Programación dinámica sobre el mercado que espera a partir de hoy, replanificada cada día",
+           f"El del mismo plan (hasta {COTIZACIONES_MAX_POR_NODO} intentos por ciudad)"),
     "UB-IM": ("Conoce de antemano el mercado de todo el ciclo (cargas, tarifas y aceptación de cada día)",
               "El mejor nivel para cada carga, sin conocer la oferta del competidor"),
 }
@@ -108,7 +107,6 @@ def _describir(metodo: str, precio_drl: str = None) -> dict:
     if metodo == "DRL" and precio_drl in _PRECIO_ENTRENADO:
         nombre, precio = f"DRL (precio {precio_drl})", _PRECIO_ENTRENADO[precio_drl]
     return {"grupo": _grupo(metodo), "nombre": nombre, "destino": destino, "precio": precio}
-NOTA_NO_TRATABLE = ("no se calcula: con este número de ciudades el cálculo es demasiado largo o no cabe en memoria")
 
 
 def _sync():
@@ -132,14 +130,14 @@ class PoliticaBaseline:
 
 class PoliticaDRL:
     """El agente como política del arnés: destino con la cabeza de destino (argmax, batcheado en el dispositivo);
-    precio con la cabeza de precio (precio="drl"), con una regla fija (comparación a ruta fija) o con la tabla de B3 ("dp").
+    precio con la cabeza de precio (precio="drl"), con una regla fija (comparación a ruta fija) o con el plan de B3 ("dp").
     Lee el estado observable del entorno (las mismas features que en el entrenamiento)."""
 
     def __init__(self, ctx, precio: str = "drl"):
         if precio not in ("drl", "dp") and precio not in REGLAS_PRECIO:
             raise ValueError(f"precio desconocido: {precio!r}")
         if precio == "dp" and "B3" not in ctx.politicas:
-            raise ValueError('precio="dp" necesita la tabla de la DP (B3); a este tamaño no se calculó')
+            raise ValueError('precio="dp" necesita B3, que planifica con el pronóstico del generador (no corre con la fuente "datos")')
         self.ctx, self.precio = ctx, precio
         self.nombre = "DRL" if precio == "drl" else f"DRL-dest+{precio}"
 
@@ -306,33 +304,26 @@ def ruta_con_precios(pasos) -> str:
 class ContextoEval:
     """Datos, entorno y políticas comunes de una evaluación."""
 
-    def __init__(self, agent, market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes,
+    def __init__(self, agent, market, time_matrix, distance_arr, diesel_arr, num_nodes,
                  avail_expected_arr, reward_global_p95, precio_drl: str = "aprendido"):
         self.agent = None if agent is None else agent.to(DEVICE).eval()
-        self.market, self.tabla = market, tabla
+        self.market = market
         self.T = np.asarray(time_matrix, dtype=float)
         self.dist, self.diesel, self.N = distance_arr, diesel_arr, num_nodes
         self.avail, self.p95 = avail_expected_arr, reward_global_p95
         self.est = market.estadisticas_dow(distance_arr, diesel_arr)            # entrada del DRL, una vez por evaluación
-        self.ev = calcular_ev_esperado(market, distance_arr, diesel_arr)     # la tabla de B2 (solo entra a la huella del caché)
         self.env = VectorRoutingEnv(time_matrix, distance_arr, diesel_arr, market, device=DEVICE)
         self._entradas = None
         # La regla con la que se entrenó el DRL ("DRL" cotiza con ella; las "DRL-dest+x" la reemplazan por x).
         self.regla_drl = crear_regla(precio_drl, self.T, distance_arr, diesel_arr, DEVICE)
-        b1 = PoliticaB1(self.T, distance_arr, diesel_arr)
-        t0 = time.perf_counter()
-        b2 = PoliticaB2(market, self.T, distance_arr, diesel_arr)
-        self.t_init_b2 = time.perf_counter() - t0       # parte de la preparación de B2 (la otra es su tabla)
-        self.politicas = {"B1": b1, "B2": b2}
+        self.politicas = {"B1": PoliticaB1(self.T, distance_arr, diesel_arr)}
         self.tiempos = {}                               # {baseline: columnas de tiempo de sus filas} y "UB-IM"
-        if tabla is not None:                      # None: la DP es "no tratable" ⇒ sin B3
-            if market.fuente_tablas is None:       # días reales: no hay banco del que estimar un pronóstico, B3 es el de la tabla global
-                self.politicas["B3"] = PoliticaB3(tabla, self.T, distance_arr, diesel_arr)
-            else:                                  # tablas del generador: B3 lee el estado del mercado y planifica cada episodio
-                t0 = time.perf_counter()
-                modelo = ModeloPronostico(cargar_o_ajustar_pronostico(market), market.tablas)
-                self.politicas["B3"] = PoliticaB3Memoria(tabla, market, self.T, distance_arr, diesel_arr, modelo,
-                                                         tiempo_prep=time.perf_counter() - t0)
+        if market.fuente_tablas is not None:       # B2 y B3 leen el estado del mercado y planifican cada episodio con el pronóstico
+            t0 = time.perf_counter()
+            modelo = ModeloPronostico(cargar_o_ajustar_pronostico(market), market.tablas)
+            prep = time.perf_counter() - t0
+            for clase in (PoliticaB2, PoliticaB3):
+                self.politicas[clase.nombre] = clase(market, self.T, distance_arr, diesel_arr, modelo, tiempo_prep=prep)
         self.baselines = tuple(b for b in _BASELINES if b in self.politicas)
 
     def entradas(self, env) -> EntradasAgente:
@@ -475,7 +466,7 @@ def ub_im(market, escenarios, time_matrix, distance_arr, diesel_arr, start_nodes
 
 # ── Filas, caché y combinación ────────────────────────────────
 
-# Tiempos (s) del método, repetidos en sus filas: preparación (tabla), evaluación de todos los escenarios y, en los
+# Tiempos (s) del método, repetidos en sus filas: preparación (el pronóstico, en B2 y B3), evaluación de todos los escenarios y, en los
 # baselines, el cálculo de UB-IM.
 _COLS_TIEMPO = ("t_prep_s", "t_eval_s", "t_ub_im_s")
 
@@ -495,17 +486,12 @@ def _fila(modo, escenario, nodo, dia_abs, dow, metodo, m, ub_im_val) -> dict:
 
 
 def _firma_cache(ctx, *partes) -> str:
-    """Huella de lo que determina los baselines y la cota: los parámetros del mercado, el ev, la tabla V
+    """Huella de lo que determina los baselines y la cota: los parámetros del mercado, el pronóstico de los planes
     de B3, la regla de precio de los baselines, el diseño de la evaluación y el dispositivo (los escenarios se
     sortean con el generador del dispositivo). Si cambia algo de eso, el caché no se reutiliza."""
     h = hashlib.sha1(ctx.market.firma_params().encode())
-    h.update(np.ascontiguousarray(ctx.ev).tobytes())
-    if isinstance(ctx.politicas.get("B3"), PoliticaB3Memoria):      # en modo "datos" no se añade nada: la huella no cambia
-        h.update(ctx.politicas["B3"].firma_memoria().encode())       # B3 con memoria no lee la tabla V: su huella es la del plan
-    elif ctx.tabla is None:
-        h.update(b"dp no tratable")
-    else:
-        h.update(np.ascontiguousarray(ctx.tabla.V).tobytes())
+    if "B3" in ctx.politicas:                                   # con la fuente "datos" no hay planes y la huella no los incluye
+        h.update(ctx.politicas["B3"].firma_memoria().encode())   # lo que determina los planes de B2 y B3: el pronóstico y sus sorteos
     h.update(repr((partes, _BASELINES, DEVICE.type, MAX_DURATION, REGLA_PRECIO_BASELINES, "escenarios en el dispositivo", "lote", "UB-IM",
                    FIRMA_COMPETIDOR,
                    COTIZACIONES_MAX_POR_NODO, PENALIZACION_USD, REPOSICION_MAX_MILLAS, tuple(U_NIVELES_ARR))).encode())
@@ -616,16 +602,7 @@ def _correr_baselines(ctx, casos, modo, nombres=None, verbose=True) -> dict:
     for nombre in ctx.baselines:
         if nombres is not None and nombre not in nombres:
             continue
-        prep = float("nan")
-        if nombre == "B2":                  # su tabla se arma antes: no entra en la evaluación ni en los ms por decisión
-            _sync()
-            t0 = time.perf_counter()
-            ctx.politicas["B2"].preparar(ctx.env.device)
-            _sync()
-            prep = ctx.t_init_b2 + time.perf_counter() - t0
-        elif nombre == "B3":
-            b3 = ctx.politicas["B3"]
-            prep = b3.tiempo_prep if isinstance(b3, PoliticaB3Memoria) else ctx.tabla.tiempo_calculo
+        prep = getattr(ctx.politicas[nombre], "tiempo_prep", float("nan"))     # B2 y B3: ajustar el pronóstico (no entra en los ms por decisión)
         politica = ctx.politica(nombre)
         _calentar(politica, ctx.env, casos)
         t0 = time.perf_counter()
@@ -682,12 +659,11 @@ def _evaluar(ctx, casos, modo, cache_path, firma, verbose) -> pd.DataFrame:
         if verbose:
             print(f"  {modo}: {nombre} en {evaluacion:.1f} s", flush=True)
     df = _combinar(base, pd.DataFrame(filas))
-    df.attrs["dp_no_tratable"] = ctx.tabla is None
     _avisar_si_supera_cota(df)
     return df
 
 
-def evaluar_escenarios_simulados(agent, market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes,
+def evaluar_escenarios_simulados(agent, market, time_matrix, distance_arr, diesel_arr, num_nodes,
                              avail_expected_arr, reward_global_p95, periodo="test",
                              M=None, verbose=True,
                              cache_path=None, semilla_eval=MARKET_SEED_EVAL, precio_drl: str = "aprendido") -> pd.DataFrame:
@@ -700,9 +676,9 @@ def evaluar_escenarios_simulados(agent, market, tabla, time_matrix, distance_arr
 
     semilla_eval : semilla del diseño y del sorteo de los M escenarios (MARKET_SEED_EVAL). Usar un cache_path distinto por semilla.
     cache_path : B1, B2, B3 y UB-IM no dependen del DRL, así que con una ruta se calculan una
-        sola vez y se reusan entre corridas (mientras no cambie el proceso, la tabla V ni el diseño).
+        sola vez y se reusan entre corridas (mientras no cambie el proceso, el pronóstico ni el diseño).
     """
-    ctx = ContextoEval(agent, market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes,
+    ctx = ContextoEval(agent, market, time_matrix, distance_arr, diesel_arr, num_nodes,
                        avail_expected_arr, reward_global_p95, precio_drl=precio_drl)
     M = mundos_de_evaluacion(market, periodo) if M is None else M
     casos, dia_max, firma = _casos_simulados(ctx, num_nodes, M, periodo, semilla_eval)
@@ -711,12 +687,12 @@ def evaluar_escenarios_simulados(agent, market, tabla, time_matrix, distance_arr
     return df
 
 
-def calcular_baselines(market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes, periodo="test",
+def calcular_baselines(market, time_matrix, distance_arr, diesel_arr, num_nodes, periodo="test",
                        M=None, verbose=True, cache_path=None, semilla_eval=MARKET_SEED_EVAL) -> pd.DataFrame:
     """Solo lo que no depende del DRL (B1, B2, B3 y UB-IM), sin modelo, al mismo caché que usa
     evaluar_escenarios_simulados con estos argumentos: la evaluación posterior, EN LA MISMA MÁQUINA, lo reutiliza (los
     sorteos de los escenarios dependen de ella). Devuelve las filas de todos esos métodos."""
-    ctx = ContextoEval(None, market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes, None, None)
+    ctx = ContextoEval(None, market, time_matrix, distance_arr, diesel_arr, num_nodes, None, None)
     M = mundos_de_evaluacion(market, periodo) if M is None else M
     casos, dia_max, firma = _casos_simulados(ctx, num_nodes, M, periodo, semilla_eval)
     return _filas_baselines(ctx, casos, "simulado", cache_path, firma, verbose)
@@ -754,8 +730,7 @@ def resumen_metodos(df: pd.DataFrame) -> pd.DataFrame:
     margen_medio va con su IC del 95 % por bootstrap sobre escenarios (BOOTSTRAP_B remuestreos,
     semilla fija): margen_ic95_low / margen_ic95_high. Cada grupo (modo, método) usa su
     propio Generator con la semilla fija, así que el IC no depende del orden de las filas.
-    Se añade la fila de UB-IM (cota), separada de los métodos. Si df.attrs["dp_no_tratable"], B3 aparece como fila
-    con nota "no tratable".
+    Se añade la fila de UB-IM (cota), separada de los métodos.
     """
     filas = []
     for modo, g in df.groupby("modo", sort=False):
@@ -782,19 +757,14 @@ def resumen_metodos(df: pd.DataFrame) -> pd.DataFrame:
                 "millas_totales_medias": gm["millas_totales"].mean(),
                 "u_medio": float(np.mean(U_NIVELES_ARR[np.asarray(niv, dtype=int)])) if niv else float("nan"),
                 "cargas_bajo_be_pct": 100.0 * gm["n_bajo_be"].sum() / n_gan if n_gan else float("nan"),
-                "nota": None,
             })
-        if df.attrs.get("dp_no_tratable"):
-            filas.append({"modo": modo, "metodo": "B3", **_describir("B3"), "n_escenarios": 0,
-                          "nota": NOTA_NO_TRATABLE})
         if escenarios["ub_im"].notna().any():
             ic = ic_bootstrap_media(escenarios["ub_im"])
             filas.append({"modo": modo, "metodo": "UB-IM", **_describir("UB-IM"),
                           "n_escenarios": int(escenarios["ub_im"].notna().sum()),
                           "margen_medio": escenarios["ub_im"].mean(),
                           "margen_ic95_low": ic[0], "margen_ic95_high": ic[1],
-                          "dif_vs_drl_usd": dif_vs_drl(escenarios.set_index("escenario")["ub_im"]),
-                          "nota": None})
+                          "dif_vs_drl_usd": dif_vs_drl(escenarios.set_index("escenario")["ub_im"])})
     return pd.DataFrame(filas)
 
 
@@ -827,8 +797,6 @@ def imprimir_resumen(df: pd.DataFrame, titulo: str) -> None:
             tabla.append([f"· {grupo}"])
             for _, r in gg.iterrows():
                 fila = [fmt(r.get(c), f) for c, _, f in _COLS_CONSOLA]
-                if isinstance(r.get("nota"), str) and r["nota"] == NOTA_NO_TRATABLE:
-                    fila = [r["metodo"], "no tratable"] + ["—"] * (len(_COLS_CONSOLA) - 2)
                 tabla.append(fila)
         anchos = [max(len(f[i]) for f in tabla if len(f) > 1) for i in range(len(_COLS_CONSOLA))]
         for f in tabla:
@@ -836,8 +804,6 @@ def imprimir_resumen(df: pd.DataFrame, titulo: str) -> None:
                 print(f"    {f[0]}")
             else:
                 print("    " + "  ".join(v.ljust(a) if i < 2 else v.rjust(a) for i, (v, a) in enumerate(zip(f, anchos))))
-    if (res["nota"] == NOTA_NO_TRATABLE).any():
-        print(f"\n  B3: {NOTA_NO_TRATABLE}")
 
 
 # ── Output ────────────────────────────────────────────────────

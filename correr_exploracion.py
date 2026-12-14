@@ -10,7 +10,7 @@ Cada GPU entrena todas las configuraciones con una semilla: con dos GPUs, la 0 c
 cinco con la 43, a la vez. Con una sola GPU corren las diez, una tras otra. El orden es el mismo en las dos, así que
 si la sesión se corta, las semillas llevan avanzadas las mismas configuraciones.
 
-Primero calcula una sola vez la tabla de B3 y los baselines (las corridas en paralelo solo los leen). Cada corrida es
+Primero calcula una sola vez los baselines (las corridas en paralelo solo los leen). Cada corrida es
 un `python main.py` con su BRAZO: resultados en results/20nodes/<config>_s<semilla>/ y checkpoints en
 checkpoints/<config>_s<semilla>/, sin tocar los del modelo principal ni los de la ablación del precio. Su salida queda
 en salida.log, en la misma carpeta. Al terminar, las figuras y la tabla quedan en results/20nodes/exploracion/

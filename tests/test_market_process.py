@@ -152,7 +152,8 @@ def test_remuestreo_dirichlet_conserva_extremos_y_centra_los_cuantiles(d10):
     i, j = np.unravel_index(np.argmax(np.diff(real, axis=-1).min(axis=-1)), (N, N))   # lane con todos los tramos > 0
     assert np.diff(real[i, j]).min() > 0
     for n in (1, 5, 100):
-        c = mp.sortear_cuantiles(dia, np.full((V, N, N), n), np.random.default_rng(n))[:, i, j]
+        g = torch.Generator().manual_seed(n)
+        c = mp.sortear_cuantiles(torch.tensor([dia]), torch.full((1, V, N, N), float(n)), g)[0, :, i, j].numpy()
         np.testing.assert_allclose(c[:, 0], real[i, j, 0])
         np.testing.assert_allclose(c[:, 5], real[i, j, 5])
         u = np.interp(c[:, 1:5], real[i, j], [0.0, 0.25, 0.5, 0.75, 0.9, 1.0])     # percentil real en que cae cada uno

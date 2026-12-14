@@ -152,16 +152,16 @@ def con_generador(d10, tmp_path):
 
 @pytest.mark.lento
 @pytest.mark.parametrize("regimen", ["entrenamiento", "alterna"])
-def test_una_evaluacion_corre_con_la_fuente_generador_en_los_dos_regimenes(d10, con_generador, regimen):
+def test_una_evaluacion_corre_con_la_fuente_generador_en_los_dos_regimenes(d10, con_generador, regimen, s_chico):
     """El DRL y las líneas base se evalúan sobre los mismos escenarios del banco "test" del régimen; las filas llevan el día
     de la semana del escenario y ningún día absoluto."""
     import evaluation as ev
     M = 14
     market = con_generador(regimen)
-    df = ev.evaluar_escenarios_simulados(agente_chico(N10, 0), market, None, d10.tm, d10.dist, d10.diesel, N10, d10.avail,
+    df = ev.evaluar_escenarios_simulados(agente_chico(N10, 0), market, d10.tm, d10.dist, d10.diesel, N10, d10.avail,
                                          d10.p95, M=M, verbose=False)
     assert df["escenario"].nunique() == M
-    assert {"DRL", "B1", "B2"} <= set(df["metodo"])
+    assert {"DRL", "B1", "B2", "B3"} <= set(df["metodo"])
     assert np.isfinite(df["margen"]).all() and (df["dia_abs"] == -1).all()
     # el día de la semana de cada escenario es el del banco "test" de ese régimen en su día de salida
     banco = market.banco("test")
@@ -174,22 +174,19 @@ def test_una_evaluacion_corre_con_la_fuente_generador_en_los_dos_regimenes(d10, 
 
 # ── Banco en carpeta (memmap, recortado a N): el formato de los bancos definitivos ───────────────────────────
 
-def escribir_banco_carpeta(ruta, completo=True, **kw):
-    """El mismo banco sintético de `escribir_banco`, en el formato de carpeta de mercado/generar_banco.py: un .npy por arreglo,
-    `hechos` (1 = escenario terminado) y `meta.json`."""
+def escribir_banco_carpeta(ruta, version=None, **kw):
+    """El mismo banco sintético de `escribir_banco`, en el formato de carpeta de mercado/generar_banco.py: un .npy por arreglo y
+    `meta.json` (de la versión `version`; por defecto la vigente)."""
     import json
+    from mercado.fuente_generador import VERSION_BANCO
     tmp = escribir_banco(str(ruta) + ".tmp.npz", **kw)
     os.makedirs(ruta, exist_ok=True)
     with np.load(tmp) as z:
         for k in ("loads", "cuant", "ltr", "indice", "dow", "dia0", "semilla"):
             np.save(os.path.join(ruta, f"{k}.npy"), z[k])
-        n = len(z["semilla"])
-        np.save(os.path.join(ruta, "hechos.npy"), np.full(n, 1 if completo else 0, dtype=np.uint8))
         indice = z["indice"]                                      # el índice "de los 194": aquí, el mismo de los N nodos
-        np.save(os.path.join(ruta, "ind194_suma.npy"), indice.sum(axis=(1, 2)))
-        np.save(os.path.join(ruta, "ind194_suma2.npy"), (indice ** 2).sum(axis=(1, 2)))
-        meta = dict(version=1, nodos=[int(x) for x in z["nodos"]], regimen=str(z["regimen"]), n=n, dias=DIAS,
-                    red_completa=indice.shape[2])
+        meta = dict(version=VERSION_BANCO if version is None else version, nodos=[int(x) for x in z["nodos"]], regimen=str(z["regimen"]),
+                    n=len(z["semilla"]), dias=DIAS, red_completa=indice.shape[2], indice_std_194=float(indice.std()))
         json.dump(meta, open(os.path.join(ruta, "meta.json"), "w"))
     os.remove(tmp)
     return str(ruta)
@@ -210,15 +207,27 @@ def test_banco_en_carpeta_da_las_mismas_ventanas_que_el_npz(tmp_path):
             assert torch.equal(getattr(a, campo), getattr(b, campo)), (orden, campo)
 
 
+def test_el_banco_copiado_al_dispositivo_da_los_mismos_episodios(banco, monkeypatch):
+    """Con el banco en la GPU (`_tensores` devuelve una copia en el dispositivo del sorteo) las ventanas salen exactamente iguales y con el
+    mismo flujo aleatorio. Aquí la "copia" es otra copia en la CPU: es la misma ruta de código (índices en el dispositivo del banco)."""
+    antes = {orden: banco.escenarios(16, MARKET_DIAS_EPISODIO, generador(5), orden=orden) for orden in (False, True)}
+    copia = {k: v.clone() for k, v in banco._t.items()}
+    monkeypatch.setattr(type(banco), "_tensores", lambda self, dev: copia)
+    for orden in (False, True):
+        despues = banco.escenarios(16, MARKET_DIAS_EPISODIO, generador(5), orden=orden)
+        for campo in ("loads", "cuant", "ltr", "indice", "dow", "clave", "dia0"):
+            assert torch.equal(getattr(antes[orden], campo), getattr(despues, campo)), (orden, campo)
+
+
 # ── Comprobar los bancos ANTES de borrar nada ────────────────────────────────────────────────────────────
 
 
-def test_un_banco_en_carpeta_incompleto_o_de_otros_nodos_se_rechaza_antes_de_entrenar(tmp_path):
+def test_un_banco_en_carpeta_de_otra_version_o_de_otros_nodos_se_rechaza_antes_de_entrenar(tmp_path):
     from mercado.fuente_generador import ruta_banco, verificar_bancos
     carpeta = lambda r, p: ruta_banco(r, p, N10, carpeta=tmp_path)[:-len(".npz")]
     for periodo in ("train", "val", "test"):
-        escribir_banco_carpeta(carpeta("entrenamiento", periodo), completo=periodo != "val")
-    with pytest.raises(ValueError, match="incompleto"):
+        escribir_banco_carpeta(carpeta("entrenamiento", periodo), version=3 if periodo == "val" else None)     # el de val, del generador de numpy
+    with pytest.raises(ValueError, match="versión"):
         verificar_bancos(N10, "generador", "entrenamiento", "generador", carpeta=tmp_path)
     escribir_banco_carpeta(carpeta("entrenamiento", "val"))
     escribir_banco_carpeta(carpeta("entrenamiento", "test"), nodos=orden_hubs()[1:N10 + 1])     # otros hubs que los 10 del DRL

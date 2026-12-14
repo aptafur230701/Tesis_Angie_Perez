@@ -3,7 +3,7 @@ fuente_generador.py
 ===================
 Fuente de mercado "generador" para los episodios del DRL: en vez de sortear el mercado de los días reales
 (`MarketProcess.episodios`), cada episodio toma una ventana de días de un escenario de un BANCO generado con
-analisis_mercado/codigo/escenarios_drl.py (`python escenarios_drl.py banco ...`). Lo que sale del escenario: cargas,
+mercado/generar_banco.py (en la GPU, con mercado/generador_gpu.py). Lo que sale del escenario: cargas,
 cuantiles de precio, LTR, índice de mercado y día de la semana. La clave de los competidores se sortea aparte, con el
 generador de torch del llamador, como en el modo "datos".
 
@@ -40,8 +40,8 @@ REGIMENES = ("entrenamiento", "alterna")
 PERIODOS = ("train", "val", "test")
 _CLAVES = ("loads", "cuant", "ltr", "indice", "dow", "dia0")
 RED_COMPLETA = 194                       # hubs de los bancos únicos
-_COMO_SE_GENERA = ("python -m mercado.generar_banco --regimen {regimen} --periodo {periodo}   "
-                   "(deja {ruta} en el formato de carpeta; los bancos .npz de analisis_mercado/codigo/escenarios_drl.py también se leen)")
+VERSION_BANCO = 4                        # 4: el generador en torch (mercado/generador_gpu.py); los bancos anteriores (numpy) se regeneran
+_COMO_SE_GENERA = "python -m mercado.generar_banco --regimen {regimen} --periodo {periodo}   (deja {ruta} en el formato de carpeta)"
 
 
 def ruta_banco(regimen: str, periodo: str, num_nodes: int, carpeta=None) -> str:
@@ -71,7 +71,7 @@ def _ruta_existente(regimen: str, periodo: str, num_nodes: int, carpeta=None) ->
 
 
 class BancoEscenarios:
-    """Un banco de escenarios (.npz de escenarios_drl.banco) en memoria, listo para armar `Escenarios`.
+    """Un banco de escenarios (carpeta de mercado/generar_banco.py, o un .npz con las mismas claves) en memoria, listo para armar `Escenarios`.
 
     nodos   : los hub_id de los N nodos del DRL, en el orden de sus posiciones (problem_data.orden_hubs()[:N]). Un banco en carpeta
               puede tener más nodos (el banco único de 194): sus primeros N tienen que ser estos, y se leen solo esos. Un .npz tiene
@@ -93,7 +93,7 @@ class BancoEscenarios:
             with np.load(ruta, allow_pickle=False) as z:
                 falta = [k for k in (*_CLAVES, "nodos", "regimen") if k not in z.files]
                 if falta:
-                    raise ValueError(f"{ruta} no es un banco de escenarios_drl (faltan {falta})")
+                    raise ValueError(f"{ruta} no es un banco de escenarios (faltan {falta})")
                 if str(z["regimen"]) != regimen:
                     raise ValueError(f"régimen: {ruta} es del régimen {str(z['regimen'])!r} y se pidió {regimen!r}")
                 if not np.array_equal(z["nodos"], np.asarray(nodos)):
@@ -126,6 +126,7 @@ class BancoEscenarios:
         self.loads, self.ltr, self.indice, self.dow, self.dia0 = (datos[k] for k in ("loads", "ltr", "indice", "dow", "dia0"))
         self.cuant = datos["cuant"]
         self._t = {k: torch.from_numpy(np.ascontiguousarray(v)) for k, v in datos.items() if k not in grandes}
+        self._tg = {}                                          # copia de `_t` en cada dispositivo CUDA que lo pide (ver `_tensores`)
 
     @staticmethod
     def _a_ram(v: np.ndarray, bloque: int = 16) -> np.ndarray:
@@ -140,11 +141,9 @@ class BancoEscenarios:
         """(datos, claves leídas con memmap, semillas, desviación del índice de la red completa) de un banco en carpeta, recortado a
         los primeros len(nodos) nodos: `loads` y `cuant` son vistas del memmap; el resto se lee entero."""
         meta = json.load(open(os.path.join(ruta, "meta.json")))
-        if os.path.exists(os.path.join(ruta, "hechos.npy")):                     # formato anterior: un banco por tamaño, reanudable
-            hechos = np.load(os.path.join(ruta, "hechos.npy"))
-            if not hechos.all():
-                raise ValueError(f"{ruta} está incompleto: {int(hechos.sum())} de {len(hechos)} escenarios. Vuelve a llamar a "
-                                 f"`python -m mercado.generar_banco` para terminarlo")
+        if meta.get("version", 0) != VERSION_BANCO:
+            raise ValueError(f"{ruta} es de la versión {meta.get('version', 0)} del banco y esta es la {VERSION_BANCO} (generador en torch): "
+                             f"bórralo y vuelve a generarlo con `python -m mercado.generar_banco`")
         if meta["regimen"] != regimen:
             raise ValueError(f"régimen: {ruta} es del régimen {meta['regimen']!r} y se pidió {regimen!r}")
         N = len(nodos)
@@ -156,18 +155,24 @@ class BancoEscenarios:
         for k in _CLAVES:
             a = np.load(os.path.join(ruta, f"{k}.npy"), mmap_mode="r" if k in grandes else None)
             datos[k] = a[:, :, :N, :N] if k in grandes else a[..., :N] if k in ("ltr", "indice") else a
-        if "indice_std_194" in meta:
-            desv = float(meta["indice_std_194"])
-        else:                                                                    # formato anterior: sumas por escenario
-            s1, s2 = (np.load(os.path.join(ruta, f"{k}.npy")) for k in ("ind194_suma", "ind194_suma2"))
-            cuenta = meta["n"] * meta.get("dias_simulados", meta["dias"]) * meta["red_completa"]    # los días simulados, no solo los guardados
-            desv = float(np.sqrt(max(s2.sum() / cuenta - (s1.sum() / cuenta) ** 2, 0.0)))
-        return datos, {k: True for k in grandes}, np.load(os.path.join(ruta, "semilla.npy")), desv
+        return datos, {k: True for k in grandes}, np.load(os.path.join(ruta, "semilla.npy")), float(meta["indice_std_194"])
 
-    def _ventana(self, k: str, e: torch.Tensor, d0: torch.Tensor, num_dias: int) -> torch.Tensor:
-        """(B, num_dias, ...) del arreglo `k`: los días d0 … d0 + num_dias − 1 del escenario e de cada episodio."""
-        if k in self._t:
-            return self._t[k][e[:, None], d0[:, None] + torch.arange(num_dias)[None, :]]
+    def _tensores(self, dev: torch.device) -> dict:
+        """Los arreglos del banco que se leen con tensores, en el dispositivo del sorteo: en la GPU, si el banco entero está en la RAM y cabe
+        en config.BANCO_GPU_GB, una copia en la GPU (una vez), y la ventana de cada update se arma allí, sin pasar por la CPU; si no, `_t` (CPU)."""
+        if dev.type != "cuda" or "loads" not in self._t or "cuant" not in self._t:
+            return self._t
+        if dev not in self._tg:
+            pesa = sum(v.numel() * v.element_size() for v in self._t.values())
+            self._tg[dev] = {k: v.to(dev) for k, v in self._t.items()} if pesa <= config.BANCO_GPU_GB * 1e9 else self._t
+        return self._tg[dev]
+
+    def _ventana(self, k: str, e: torch.Tensor, d0: torch.Tensor, num_dias: int, tt: dict = None) -> torch.Tensor:
+        """(B, num_dias, ...) del arreglo `k`: los días d0 … d0 + num_dias − 1 del escenario e de cada episodio (`e` y `d0` en el
+        dispositivo de `tt`, los arreglos del banco: `_t` o su copia en la GPU)."""
+        tt = self._t if tt is None else tt
+        if k in tt:
+            return tt[k][e[:, None], d0[:, None] + torch.arange(num_dias, device=e.device)[None, :]]
         mm = getattr(self, k)                                      # memmap: se leen solo las ventanas pedidas
         out = np.empty((len(e), num_dias) + mm.shape[2:], dtype=mm.dtype)
         for b, (s, d) in enumerate(zip(e.tolist(), d0.tolist())):
@@ -190,16 +195,18 @@ class BancoEscenarios:
         if num_dias > self.dias:
             raise ValueError(f"se piden {num_dias} días por episodio y los escenarios del banco tienen {self.dias} (los bancos de "
                              f"validación y prueba guardan solo config.MARKET_DIAS_EPISODIO días: si cambió, regenéralos)")
+        tt = self._tensores(dev)
+        donde = dev if tt is not self._t else torch.device("cpu")       # dónde se indexa: la GPU con el banco allí, si no la CPU
         if orden:
             if B > self.n:
                 raise ValueError(f"se piden {B} episodios y el banco {self.ruta} tiene {self.n} escenarios (sin repetir); "
                                  f"genera más escenarios o pide menos episodios")
-            e = torch.arange(B)
-            d0 = torch.clamp(self._t["dia0"][:B], max=self.dias - num_dias)
+            e = torch.arange(B, device=donde)
+            d0 = torch.clamp(tt["dia0"][:B], max=self.dias - num_dias)
         else:
-            e = torch.randint(0, self.n, (B,), generator=generator, device=dev).cpu()
-            d0 = torch.randint(0, self.dias - num_dias + 1, (B,), generator=generator, device=dev).cpu()
-        ventana = {k: self._ventana(k, e, d0, num_dias) for k in ("loads", "cuant", "ltr", "indice", "dow")}   # días d0 … d0 + D − 1
+            e = torch.randint(0, self.n, (B,), generator=generator, device=dev).to(donde)
+            d0 = torch.randint(0, self.dias - num_dias + 1, (B,), generator=generator, device=dev).to(donde)
+        ventana = {k: self._ventana(k, e, d0, num_dias, tt) for k in ("loads", "cuant", "ltr", "indice", "dow")}   # días d0 … d0 + D − 1
         if salida is None:
             clave = torch.randint(0, 2 ** 32, (B, 2), generator=generator, device=dev, dtype=torch.long)
             return Escenarios(**{k: v.to(dev) for k, v in ventana.items()}, clave=clave,
@@ -275,7 +282,7 @@ def bancos_necesarios(fuente: str, regimen: str, tablas: str, periodos) -> list:
 
 
 def verificar_bancos(num_nodos, fuente: str = None, regimen: str = None, tablas: str = None, carpeta=None,
-                     entrenar: bool = True, periodos=None, generar: bool = False, procesos: int = None) -> None:
+                     entrenar: bool = True, periodos=None, generar: bool = False) -> None:
     """Comprueba, ANTES de borrar o entrenar nada, que están los bancos que la corrida va a leer, para cada tamaño de `num_nodos` (un
     entero o una lista): FileNotFoundError con todos los que faltan y cómo generarlos; ValueError si un banco en carpeta está
     incompleto o es de otros nodos, o si se pide el período "train" de la configuración "alterna" (solo evalúa). Los valores por
@@ -284,7 +291,7 @@ def verificar_bancos(num_nodos, fuente: str = None, regimen: str = None, tablas:
     periodos: los períodos de `fuente` que se leen. Por defecto, los de entrenar (entrenamiento, validación y prueba) o los de evaluar
     solo la prueba (entrenar=False).
     generar: en vez de fallar, genera los bancos únicos (194 nodos, tamaños de config.BANCO_ESCENARIOS) que faltan, todos en una sola
-    pasada y sirven a todos los tamaños de `num_nodos`. `procesos`: por defecto los núcleos asignados, limitados por la RAM libre.
+    pasada (en la GPU) y sirven a todos los tamaños de `num_nodos`.
     Uno completo de otro régimen, período o número de escenarios sigue siendo un error (no se sobrescribe)."""
     fuente = config.FUENTE_MERCADO if fuente is None else fuente
     regimen = config.REGIMEN_MERCADO if regimen is None else regimen
@@ -300,7 +307,7 @@ def verificar_bancos(num_nodos, fuente: str = None, regimen: str = None, tablas:
                 if not all(os.path.exists(_ruta_existente(reg, periodo, N, carpeta)) for N in tamanos)]
         if lote:
             print(f"[bancos] a generar: {len(lote)}", flush=True)
-            gb.generar_bancos(lote, carpeta=carpeta, procesos=procesos)
+            gb.generar_bancos(lote, carpeta=carpeta)
     faltan = {}
     for N in tamanos:
         for reg, periodo in pares:

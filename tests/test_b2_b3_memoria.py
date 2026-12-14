@@ -1,6 +1,7 @@
 """
-Tests de B3 con memoria del mercado: estado de mercado, descomposición del exceso, ajuste y muestreo del pronóstico, plan del
-episodio (DP exacta en un juguete de 3 nodos) y su integración en el arnés de evaluación.
+Tests de B2 y B3 (con memoria del mercado): estado de mercado, descomposición del exceso, ajuste y muestreo del pronóstico, plan del
+episodio (DP exacta en un juguete de 3 nodos; valores esperados y recursión de B2 contra loops) y su integración en el arnés de
+evaluación.
 """
 
 import torch  # noqa: F401  (antes que pandas: en Windows, pandas primero rompe la carga de las DLL de torch)
@@ -170,11 +171,34 @@ def test_pronostico_a_un_dia_reproduce_la_presencia_medida(ajuste_sintetico):
     for s in range(300):
         est = _estado_del_banco(banco, s, 2)
         antes.append(est.cargas[0].numpy() > 0)
-        despues.append(m.tableros(est, 0, 2, 4, semilla=s).loads[1] > 0)     # (4, N, N)
+        despues.append(m.tableros(est, 0, 2, 4, s, "cpu").loads[1].numpy() > 0)     # (4, N, N)
     antes, despues = np.array(antes), np.array(despues)
     dado1 = despues[np.broadcast_to(antes[:, None], despues.shape)]
     dado0 = despues[~np.broadcast_to(antes[:, None], despues.shape)]
     assert abs(dado1.mean() - 0.93) < 0.03 and abs(dado0.mean() - 0.17) < 0.03
+
+
+def test_pronostico_hoy_es_lo_observado_y_los_tableros_salen_ordenados_y_deterministas(ajuste_sintetico):
+    """El rezago 0 es exactamente lo observado; los cuantiles salen ordenados con la mediana en la columna 2; el LTR es el de algún día de
+    referencia; el mismo estado y semilla dan los mismos tableros y otra semilla, otros. (La distribución a l días la mide la calibración.)"""
+    banco, p = ajuste_sintetico
+    m = _modelo(p)
+    est = _estado_del_banco(banco, 3, 2)
+    S, L = 400, 3
+    b = m.tableros(est, 0, L, S, 1, "cpu")
+    bl, bc, bt = b.loads.numpy(), b.cuant.numpy(), b.ltr.numpy()
+    assert bl.dtype == np.int32 and bc.dtype == np.float32 and bl.shape == (L, S) + est.cargas.shape[1:] and bc.shape == bl.shape + (6,)
+    assert (bl[0] == est.cargas[0].numpy()).all() and (bc[0][..., 2] == est.p50[0].numpy().astype(np.float32)).all()      # hoy es lo observado
+    assert (bl >= 0).all() and (np.diff(bc, axis=-1) >= 0).all()
+    ref = np.asarray(m.tablas.ltr)
+    for l in range(L):
+        for s in (0, S // 2, S - 1):
+            assert (np.abs(ref - bt[l, s]).max(axis=1) == 0).any()                                  # el LTR es el de un día de referencia
+    for l in (1, 2):                                                                                # mañana: hay lanes con y sin cargas, y cargas ≥ 1
+        assert 0.3 < (bl[l] > 0).mean() < 0.95 and bl[l][bl[l] > 0].min() >= 1
+    again = m.tableros(est, 0, L, S, 1, "cpu")
+    assert (again.loads == b.loads).all() and (again.cuant == b.cuant).all() and (again.ltr == b.ltr).all()   # determinista
+    assert not (m.tableros(est, 0, L, S, 2, "cpu").loads == b.loads).all()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -201,10 +225,10 @@ def test_comparar_estadisticos_aprueba_con_el_proceso_sintetico_y_detecta_un_par
     def contra(params):
         est, L, C, dw = _pares(val, l)
         m = ModeloPronostico(params, _tablas_ref(8))
-        filas = [m.tableros(EstadoMercado(*(x[b:b + 1] for x in (est.cargas, est.p50, est.indice, est.dow, est.dia))), 0, l + 1, 1, b)
+        filas = [m.tableros(EstadoMercado(*(x[b:b + 1] for x in (est.cargas, est.p50, est.indice, est.dow, est.dia))), 0, l + 1, 1, b, "cpu")
                  for b in range(len(L))]
-        Lp = np.concatenate([f.loads[l] for f in filas])
-        Cp = np.concatenate([f.cuant[l] for f in filas])
+        Lp = np.concatenate([f.loads[l].numpy() for f in filas])
+        Cp = np.concatenate([f.cuant[l].numpy() for f in filas])
         return comparar_estadisticos(estadisticos_de_pares(p, est, L, C, dw, l), estadisticos_de_pares(p, est, Lp, Cp, dw, l), l)
 
     assert all(ok for _, _, _, ok in contra(p))
@@ -213,12 +237,7 @@ def test_comparar_estadisticos_aprueba_con_el_proceso_sintetico_y_detecta_un_par
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# `_barrido` generalizado y plan de una casa
-# ─────────────────────────────────────────────────────────────────────────────
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# tableros del pronóstico → plan del episodio, y el juguete de 3 nodos con DP exacta
+# tableros del pronóstico → planes del episodio, y el juguete de 3 nodos con DP exacta
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -232,21 +251,181 @@ def _matrices(N, semilla=3):
     return T, dist, np.full((N, N), 4.0)
 
 
-def test_el_plan_coincide_con_la_enumeracion_exacta_con_tableros_distintos_por_rezago():
-    from baselines.plan_episodio import PlanEstatico, calcular_plan
+def _tableros_al_azar(rng, E, L, N, S, K=9):
+    """Tableros de E planes en el formato de `calcular_planes_b3`: A (E, L, N, S, N) int8, P (E, L, N, S, K) y Rk (E, L, K, N, S, N) float32."""
+    return dict(A=rng.integers(0, 4, (E, L, N, S, N)).astype(np.int8), P=rng.uniform(0.05, 0.95, (E, L, N, S, K)).astype(np.float32),
+                Rk=np.sort(rng.uniform(-300, 900, (E, L, K, N, S, N)), axis=2).astype(np.float32))
+
+
+def _en_torch(tabs, R0, sel=slice(None)):
+    return dict({k: torch.as_tensor(v[sel]) for k, v in tabs.items()}, R0=torch.as_tensor(R0))
+
+
+@pytest.mark.parametrize("q0", [0, 1])
+def test_los_planes_coinciden_con_la_enumeracion_exacta_con_tableros_distintos_por_rezago(q0):
+    """Dos planes (casas y tableros distintos) en un lote dan el valor de la enumeración exacta (`tests/enumeracion_dp.py`) en pares
+    (nodo, franja) repartidos en el horizonte; hoy es el día q0: el día q lee el tablero min(max(q − q0, 0), L − 1)."""
+    from baselines.plan_episodio import PlanEstatico, calcular_planes_b3
     from enumeracion_dp import EnumeracionDP
     T, dist, diesel = _matrices(4)
     rng = np.random.default_rng(5)
-    L, N, S, K = 3, 4, 4, 9
-    tab = dict(A=rng.integers(0, 4, (L, N, S, N)).astype(np.int8), D=rng.integers(0, 5, (L, N, S)).astype(np.int64),
-               Rk=np.sort(rng.uniform(-300, 900, (L, 5, N, N, K)), axis=-1).astype(np.float32),
-               P=rng.uniform(0.05, 0.95, (L, N, S, K)).astype(np.float32), R0=-rng.uniform(100, 400, (N, N)).astype(np.float32))
-    dia_tab = lambda q: (2 * q + 1) % L                                     # cada día lee un tablero distinto y ninguno es el de hoy primero
+    L, N, S = 3, 4, 4
+    casas = [1, 3]
+    tabs = _tableros_al_azar(rng, len(casas), L, N, S)
+    R0 = -rng.uniform(100, 400, (N, N)).astype(np.float32)
     est = PlanEstatico(T, dist, diesel, torch.device("cpu"))
-    V = calcular_plan(est, {k: torch.as_tensor(v) for k, v in tab.items()}, casa=1, dia_tab=dia_tab).numpy()
-    ref = EnumeracionDP(tab, T, dist, 0.25, 1, dia_tab)
-    for nodo, s in ((0, 0), (2, 40), (3, 100), (0, 150), (2, 260), (3, 300)):
-        assert V[nodo, s] == pytest.approx(ref.V(nodo, s), abs=1e-3), (nodo, s)
+    V = calcular_planes_b3(est, _en_torch(tabs, R0), casas, q0).numpy()
+    dia_tab = lambda q: min(max(q - q0, 0), L - 1)
+    for e, h in enumerate(casas):
+        # La enumeración lee el formato de la DP por día de la semana: el sorteo m usa los precios del sorteo m (D[l, i, m] = m).
+        Rk = np.ascontiguousarray(tabs["Rk"][e].transpose(0, 3, 2, 4, 1))                       # (L, S, I, J, K) desde (L, K, I, S, J)
+        tab = dict(A=tabs["A"][e], D=np.broadcast_to(np.arange(S, dtype=np.int64), (L, N, S)).copy(), Rk=Rk, P=tabs["P"][e], R0=R0)
+        ref = EnumeracionDP(tab, T, dist, 0.25, h, dia_tab)
+        for nodo, s in ((0, 0), (2, 40), (3, 100), (0, 150), (2, 260), (3, 300)):
+            if nodo != h:
+                assert V[e, nodo, s] == pytest.approx(ref.V(nodo, s), abs=1e-3), (h, nodo, s)
+
+
+@pytest.mark.parametrize("q0", [0, 1])
+def test_un_plan_es_el_mismo_solo_que_en_un_lote_y_no_calcula_las_franjas_de_antes_de_hoy(q0):
+    from baselines.plan_episodio import PlanEstatico, calcular_planes_b3
+    T, dist, diesel = _matrices(4)
+    rng = np.random.default_rng(11)
+    L, N, S = 3, 4, 4
+    casas = [0, 2, 3]
+    est = PlanEstatico(T, dist, diesel, torch.device("cpu"))
+    R0 = -rng.uniform(100, 400, (N, N)).astype(np.float32)
+    tabs = _tableros_al_azar(rng, len(casas), L, N, S)
+    s_min = est.por_dia * q0
+    V = calcular_planes_b3(est, _en_torch(tabs, R0), casas, q0, s_min=s_min)
+    assert V.shape == (len(casas), N, est.Ns) and (V[..., :s_min] == 0).all()
+    for e, h in enumerate(casas):
+        solo = calcular_planes_b3(est, _en_torch(tabs, R0, slice(e, e + 1)), [h], q0, s_min=s_min)
+        torch.testing.assert_close(V[e], solo[0], rtol=1e-5, atol=1e-3)
+
+
+# ── B2: valores esperados y recursión determinista, contra loops ─────────────────────────────────────────
+
+def _pronostico_al_azar(rng, L, S, N):
+    """Un `TablerosPronostico` al azar: loads (L, S, N, N) int32, ltr (L, S, N) float64 y cuant (L, S, N, N, 6) float32 ordenados."""
+    from types import SimpleNamespace
+    return SimpleNamespace(loads=torch.as_tensor(rng.integers(0, 5, (L, S, N, N)).astype(np.int32)),
+                           ltr=torch.as_tensor(rng.uniform(0.3, 3.0, (L, S, N))),
+                           cuant=torch.as_tensor(np.sort(rng.uniform(1.5, 4.5, (L, S, N, N, 6)), axis=-1).astype(np.float32)))
+
+
+def test_valores_esperados_coinciden_con_el_calculo_con_loops():
+    """ev[i, j] = Σ_{a ≥ 1} f_a · V_a − f_0 · c con las cargas, el precio medio y la probabilidad media de los sorteos de cada rezago
+    (`pricing.valor_reintentos`, con base 0; ev_casa con base −c): el cálculo por lane en numpy."""
+    from types import SimpleNamespace
+    from baselines.plan_episodio import PlanEstatico, valores_esperados
+    from config import COTIZACIONES_MAX_POR_NODO as C
+    from pricing import U_NIVELES_ARR, lane_cost_row, precios_niveles, prob_ganar, ubicacion_aceptacion, valor_reintentos
+    from problem_data import lane_reward
+    T, dist, diesel = _matrices(4)
+    L, S, N = 2, 9, 4
+    market = SimpleNamespace(ltr_ref=1.0, a0_creida=0.3, gamma_creida=0.8, b_creida=1.2)
+    tp = _pronostico_al_azar(np.random.default_rng(2), L, S, N)
+    ev, ev_casa = valores_esperados(PlanEstatico(T, dist, diesel, torch.device("cpu")), market, tp)
+    assert ev.shape == ev_casa.shape == (L, N, N)
+    costo = lane_cost_row(dist, diesel)
+    loads, ltr, cuant = (np.asarray(x) for x in (tp.loads, tp.ltr, tp.cuant))
+    for l in range(L):
+        for i in range(N):
+            a = ubicacion_aceptacion(ltr[l, :, i], 1.0, 0.3, 0.8)                                    # (S,)
+            P = prob_ganar(U_NIVELES_ARR[None, :], a[:, None], 1.2).mean(axis=0)                     # (K,)
+            for j in range(N):
+                if i == j:
+                    continue
+                r = lane_reward(precios_niveles(cuant[l, :, i, j].astype(np.float64).mean(axis=0), U_NIVELES_ARR), 1, dist[i, j], diesel[i, j])
+                n = np.minimum(loads[l, :, i, j], C)
+                for resultado, base in ((ev, 0.0), (ev_casa, -costo[i, j])):
+                    V, _ = valor_reintentos(P, r, base, C)
+                    esperado = -(n <= 0).mean() * costo[i, j] + sum((n == k).mean() * V[k] for k in range(1, C + 1))
+                    assert float(resultado[l, i, j]) == pytest.approx(esperado, rel=1e-9, abs=1e-6), (l, i, j)
+
+
+def _plan_b2_con_loops(ev, ev_casa, f, h, smax, dt, q0):
+    """V[i, s] de B2 con loops: cerrar el ciclo desde i (ev_casa[i, h]) o seguir a l ∉ {i, h} con tiempo de volver (ev[i, l] + V[l, s + f_il])."""
+    L, N = ev.shape[0], f.shape[0]
+    V = np.zeros((N, smax + 1))
+    for s in range(smax, -1, -1):
+        dw = min(max(int(s * dt // 14.0) - q0, 0), L - 1)
+        for i in range(N):
+            mejor = ev_casa[dw, i, h]
+            for l in range(N):
+                if l not in (i, h) and s + f[i, l] + f[l, h] <= smax:
+                    mejor = max(mejor, ev[dw, i, l] + V[l, min(s + f[i, l], smax)])
+            V[i, s] = mejor
+    return V
+
+
+@pytest.mark.parametrize("q0", [0, 1])
+def test_el_plan_de_b2_coincide_con_la_recursion_con_loops(q0):
+    """Dos planes (casas y valores esperados distintos) en un lote dan la recursión con loops en todas las franjas desde `s_min`
+    (las anteriores quedan en 0); hoy es el día q0: el día q lee la fila min(max(q − q0, 0), L − 1)."""
+    from baselines.plan_episodio import PlanEstatico, calcular_planes_b2
+    T, dist, diesel = _matrices(5)
+    rng = np.random.default_rng(8)
+    L, N, casas = 3, 5, [1, 4]
+    ev = rng.uniform(-300, 900, (len(casas), L, N, N))
+    ev_casa = rng.uniform(-300, 900, (len(casas), L, N, N))
+    est = PlanEstatico(T, dist, diesel, torch.device("cpu"))
+    s_min = est.por_dia * q0
+    V = calcular_planes_b2(est, torch.as_tensor(ev), torch.as_tensor(ev_casa), casas, q0, s_min=s_min).numpy()
+    assert V.shape == (len(casas), N, est.Ns) and (V[..., :s_min] == 0).all()
+    f = np.floor(T / 0.25 + 1e-9).astype(int)
+    for e, h in enumerate(casas):
+        ref = _plan_b2_con_loops(ev[e], ev_casa[e], f, h, est.smax, 0.25, q0)
+        np.testing.assert_allclose(V[e][:, s_min:], ref[:, s_min:], rtol=1e-5, atol=1e-2)
+
+
+@pytest.mark.parametrize("tipo", ["b2", "b3"])
+def test_planes_de_episodios_no_dependen_del_lote_ni_del_orden(tipo):
+    """Filas de días distintos, partidas en bloques de 2, dan el mismo plan que cada fila sola (desde su franja 56·q0, las anteriores no se
+    calculan), con las reglas reducidas del juguete (40 h, 2 rechazos)."""
+    from baselines.plan_episodio import PlanEstatico, planes_de_episodios
+    from dp_exacto_mercado import DIST, DIESEL, MercadoJuguete, ModeloJuguete, _reglas_del_juguete
+    mj = MercadoJuguete(phi_red=0.8, horas=40.0, rechazos=2)
+    modelo = ModeloJuguete(mj)
+    estados, q0s, casa, S, semilla = [3, 77, 100, 20, 64], [0, 0, 0, 1, 2], 0, 8, 5
+    e = [mj.estado(m, q) for m, q in zip(estados, q0s)]
+    estado = EstadoMercado(*(torch.cat([getattr(x, c) for x in e]) for c in ("cargas", "p50", "indice", "dow", "dia")))
+    with _reglas_del_juguete(mj):
+        est = PlanEstatico(T_JUGUETE, DIST, DIESEL, torch.device("cpu"), dt=DT_JUGUETE)
+        orden = [4, 0, 1, 3, 2]
+        lote = planes_de_episodios(modelo, est, mj.market, estado, orden, [casa] * 5, S, semilla, tipo=tipo, lote=2)
+        assert lote.shape == (5, N_J, est.Ns)
+        assert torch.isfinite(lote).all() and (lote[:, 1:, est.por_dia * 2:] != 0).any()
+        for pos, fila in enumerate(orden):
+            solo = planes_de_episodios(modelo, est, mj.market, estado, [fila], [casa], S, semilla, tipo=tipo)
+            s0 = est.por_dia * q0s[fila]
+            torch.testing.assert_close(lote[pos, :, s0:], solo[0, :, s0:], rtol=1e-5, atol=1e-3)
+
+
+@pytest.mark.parametrize("tipo", ["b2", "b3"])
+def test_planes_con_el_pronostico_del_modelo_no_dependen_del_lote(ajuste_sintetico, tipo):
+    """Con el pronóstico sorteado por `ModeloPronostico` (un generador por plan) el plan de una fila es el mismo solo, en un lote y en otro orden."""
+    from types import SimpleNamespace
+    from baselines.plan_episodio import PlanEstatico, planes_de_episodios
+    banco, p = ajuste_sintetico
+    m, N = _modelo(p), 8
+    T, dist, diesel = _matrices(N)
+    market = SimpleNamespace(ltr_ref=1.0, a0_creida=0.0, gamma_creida=1.0, b_creida=1.0)
+    st, tt, q0s = [1, 3, 5], [2, 2, 4], [3, 3, 4]
+    TT = torch.as_tensor
+    estado = EstadoMercado(cargas=TT(np.stack([banco.loads[s, t] for s, t in zip(st, tt)]).astype(np.int64)),
+                           p50=TT(np.stack([banco.cuant[s, t][..., 2] for s, t in zip(st, tt)]).astype(np.float64)),
+                           indice=TT(np.stack([banco.indice[s, t] for s, t in zip(st, tt)]).astype(np.float64)),
+                           dow=TT(np.array([banco.dow[s, t] for s, t in zip(st, tt)])), dia=TT(np.array(q0s)))
+    est = PlanEstatico(T, dist, diesel, torch.device("cpu"))
+    args = (m, est, market, estado)
+    lote = planes_de_episodios(*args, [0, 1, 2], [1, 2, 3], 6, 7, tipo=tipo, lote=2)
+    otro = planes_de_episodios(*args, [2, 0, 1], [3, 1, 2], 6, 7, tipo=tipo, lote=2)
+    solo = planes_de_episodios(*args, [1], [2], 6, 7, tipo=tipo)
+    torch.testing.assert_close(otro[[1, 2, 0]], lote, rtol=1e-5, atol=1e-3)
+    torch.testing.assert_close(solo[0], lote[1], rtol=1e-5, atol=1e-3)
+    assert torch.isfinite(lote).all() and (lote[:, :, est.por_dia * 4:] != 0).any()
 
 
 def _tab_numpy(mj, s):
@@ -284,24 +463,15 @@ def test_b3_no_supera_el_optimo_exacto():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# PoliticaB3Memoria y el arnés de evaluación (10 nodos, fuente "generador", CPU)
+# B2, B3 y el arnés de evaluación (10 nodos, fuente "generador", CPU)
 # ─────────────────────────────────────────────────────────────────────────────
 
 from test_fuente_generador import con_generador  # noqa: E402,F401  (fixture: el mercado de 10 nodos leyendo bancos sintéticos)
 
 
-def _tabla_sin_uso(d):
-    """Una `TablaDP` con ceros: B3 con memoria no lee la tabla V (solo la guarda su constructor), y la firma del caché
-    en modo "datos" la lee entera."""
-    from baselines.dp_relajada import TablaDP
-    from config import UBDP_DT_HORAS
-    Ns = int(MAX_DURATION / UBDP_DT_HORAS + 1e-9) + 1
-    return TablaDP(d.tm, np.zeros((7, d.n, d.n, Ns), np.float32), np.zeros((7, d.n), np.float32), np.zeros((7, d.n), np.float32))
-
-
 def _contexto(d, market, agente=None):
     import evaluation as ev
-    return ev.ContextoEval(agente, market, _tabla_sin_uso(d), d.tm, d.dist, d.diesel, d.n, d.avail, d.p95)
+    return ev.ContextoEval(agente, market, d.tm, d.dist, d.diesel, d.n, d.avail, d.p95)
 
 
 @pytest.fixture()
@@ -320,15 +490,16 @@ def _plan_falso(est, estado, fila, casa):
 
 @pytest.fixture()
 def planes_falsos(monkeypatch):
-    """Sustituye el plan de B3 con memoria por `_plan_falso` y devuelve la lista de llamadas (fila, día de mercado, casa)."""
-    import baselines.b3_memoria as bm
+    """Sustituye el plan de B2 y B3 por `_plan_falso` y devuelve la lista de llamadas (fila, día de mercado, casa)."""
+    import baselines.b2_b3_memoria as bm
     llamadas = []
 
-    def plan(modelo, est, market, estado, fila, casa, S, semilla_base):
-        llamadas.append((int(fila), int(estado.dia[fila]), int(casa)))
-        return _plan_falso(est, estado, fila, casa)
+    def planes(modelo, est, market, estado, filas, casas, S, semilla_base, **kw):
+        for fila, casa in zip(filas, casas):
+            llamadas.append((int(fila), int(estado.dia[fila]), int(casa)))
+        return torch.stack([_plan_falso(est, estado, fila, casa) for fila, casa in zip(filas, casas)])
 
-    monkeypatch.setattr(bm, "plan_de_episodio", plan)
+    monkeypatch.setattr(bm, "planes_de_episodios", planes)
     return llamadas
 
 
@@ -353,14 +524,14 @@ class _Registro:
         return a, o
 
 
-def test_b3_memoria_decide_jugadas_validas_y_es_determinista(d10, gen10, planes_falsos):
-    """B3 con memoria y "DRL-dest+dp" (que le pide el precio a B3 con memoria): ninguna acción viola la máscara y dos corridas sobre los
-    mismos escenarios dan las mismas rutas y márgenes."""
+def test_b2_y_b3_deciden_jugadas_validas_y_son_deterministas(d10, gen10, planes_falsos):
+    """B2, B3 y "DRL-dest+dp" (que le pide el precio a B3): ninguna acción viola la máscara y dos corridas sobre los mismos escenarios
+    dan las mismas rutas y márgenes."""
     import evaluation as ev
     ctx = _contexto(d10, gen10, agente_chico(d10.n))
     B = 6
     escenarios, nodos = _escenarios_val(gen10, B), np.arange(B) % d10.n
-    for nombre in ("B3", "DRL-dest+dp"):
+    for nombre in ("B2", "B3", "DRL-dest+dp"):
         reg = _Registro(ctx.politica(nombre))
         r1 = ev.ejecutar_lote(reg, ctx.env, escenarios, nodos, d10.dist)
         r2 = ev.ejecutar_lote(ctx.politica(nombre), ctx.env, escenarios, nodos, d10.dist)
@@ -369,13 +540,14 @@ def test_b3_memoria_decide_jugadas_validas_y_es_determinista(d10, gen10, planes_
             assert a["margen"] == b["margen"] and a["ruta"] == b["ruta"] and a["niveles"] == b["niveles"]
 
 
-def test_replanifica_al_cambiar_de_dia_de_mercado_y_no_antes(d10, gen10, planes_falsos):
+@pytest.mark.parametrize("nombre", ["B2", "B3"])
+def test_replanifica_al_cambiar_de_dia_de_mercado_y_no_antes(d10, gen10, planes_falsos, nombre):
     """Cada fila hace un plan por cada día de mercado distinto que pisa (el del día 0 incluido) y ninguno más: los rechazos dentro de
     la visita, que avanzan el reloj, no replanifican."""
     import evaluation as ev
     ctx = _contexto(d10, gen10)
     B = 8
-    reg = _Registro(ctx.politica("B3"))
+    reg = _Registro(ctx.politica(nombre))
     ev.ejecutar_lote(reg, ctx.env, _escenarios_val(gen10, B, semilla=2), np.arange(B) % d10.n, d10.dist)
     cruzo = False
     for b in range(B):
@@ -386,11 +558,12 @@ def test_replanifica_al_cambiar_de_dia_de_mercado_y_no_antes(d10, gen10, planes_
     assert cruzo                                                                      # el test sí cruza días de mercado
 
 
-def test_filas_inactivas_no_se_planifican(d10, gen10, planes_falsos):
-    from baselines.b3_memoria import PoliticaB3Memoria
+@pytest.mark.parametrize("nombre", ["B2", "B3"])
+def test_filas_inactivas_no_se_planifican(d10, gen10, planes_falsos, nombre):
+    from baselines.b2_b3_memoria import PoliticaB2, PoliticaB3
     from baselines.politicas import ObsLote
     ctx = _contexto(d10, gen10)
-    b3 = ctx.politicas["B3"]
+    b3 = ctx.politicas[nombre]
     env, B = ctx.env, 4
     masks = env.reset(_escenarios_val(gen10, B), np.arange(B) % d10.n)
     obs = ObsLote.del_entorno(env, masks, con_mercado=True)
@@ -399,12 +572,13 @@ def test_filas_inactivas_no_se_planifican(d10, gen10, planes_falsos):
     planes_falsos.clear()
     b3.decidir(obs, torch.zeros(B, dtype=torch.bool, device=env.device))                # todo terminado: no falla ni planifica
     assert planes_falsos == []
-    assert isinstance(b3, PoliticaB3Memoria)
+    assert isinstance(b3, {"B2": PoliticaB2, "B3": PoliticaB3}[nombre])
 
 
-def test_b3_no_usa_el_mercado_futuro_del_entorno(d10, gen10, planes_falsos):
-    """No-fuga: si se cambia el mercado de los días POSTERIORES al de una decisión, esa decisión no cambia. B3 solo lee el
-    `EstadoMercado` de hoy y el tablero del nodo actual: no sabe más que el DRL."""
+@pytest.mark.parametrize("nombre", ["B2", "B3"])
+def test_b2_y_b3_no_usan_el_mercado_futuro_del_entorno(d10, gen10, planes_falsos, nombre):
+    """No-fuga: si se cambia el mercado de los días POSTERIORES al de una decisión, esa decisión no cambia. B2 y B3 solo leen el
+    `EstadoMercado` de hoy y el tablero del nodo actual: no saben más que el DRL."""
     import evaluation as ev
     from dataclasses import replace
     ctx = _contexto(d10, gen10)
@@ -412,7 +586,7 @@ def test_b3_no_usa_el_mercado_futuro_del_entorno(d10, gen10, planes_falsos):
     esc, nodos = _escenarios_val(gen10, B, semilla=5), np.arange(B) % d10.n
 
     def correr(escenarios):
-        reg = _Registro(ctx.politica("B3"))
+        reg = _Registro(ctx.politica(nombre))
         ev.ejecutar_lote(reg, ctx.env, escenarios, nodos, d10.dist)
         return reg.pasos
 
@@ -438,25 +612,42 @@ def test_b3_no_usa_el_mercado_futuro_del_entorno(d10, gen10, planes_falsos):
         assert comparadas > 0
 
 
-def test_con_las_tablas_del_generador_no_se_calcula_la_tabla_v_y_el_arnes_funciona_sin_ella(gen10, d10, monkeypatch, tmp_path):
-    """B3 con memoria no lee la tabla V global: con el generador `cargar_o_calcular_tabla` no calcula ni escribe nada, devuelve solo
-    la rejilla de franjas del plan, y `tabla_vigente` dice que no hay nada que calcular (el subproceso de main no se lanza)."""
-    import baselines.dp_relajada as dp
+def test_b2_y_b3_solo_corren_con_las_tablas_del_generador_y_comparten_el_pronostico(gen10, d10):
+    """Con las tablas del generador el arnés arma B1, B2 y B3 (los dos últimos con el MISMO pronóstico, la misma semilla y los mismos
+    sorteos); con los días reales no hay banco del que estimar el pronóstico y solo queda B1. La huella del caché cambia con los sorteos."""
     import evaluation as ev
-    from baselines.b3_memoria import PoliticaB3Memoria
-    from config import UBDP_DT_HORAS
-
-    def no_debe_calcular(*a, **k):
-        raise AssertionError("con las tablas del generador no se calcula la tabla V")
-
-    monkeypatch.setattr(dp, "calcular_tabla", no_debe_calcular)
-    ruta = tmp_path / "tabla_v.npz"
-    tabla = dp.cargar_o_calcular_tabla(gen10, d10.tm, d10.dist, d10.diesel, path=str(ruta))
-    assert tabla is not None and not ruta.exists()
-    assert tabla.dt == UBDP_DT_HORAS and tabla.Ns == int(MAX_DURATION / UBDP_DT_HORAS + 1e-9) + 1 and tabla.tiempo_calculo == 0.0
-    assert dp.tabla_vigente(gen10, d10.tm, d10.dist, d10.diesel, path=str(ruta))
-
-    ctx = ev.ContextoEval(None, gen10, tabla, d10.tm, d10.dist, d10.diesel, d10.n, d10.avail, d10.p95)
-    assert isinstance(ctx.politicas["B3"], PoliticaB3Memoria)
-    f = ev._firma_cache(ctx, "val", 5)          # no lee V: no la hay
+    from baselines.b2_b3_memoria import PoliticaB2, PoliticaB3
+    from mercado.fuente_generador import adjuntar_fuente
+    ctx = _contexto(d10, gen10)
+    assert ctx.baselines == ("B1", "B2", "B3")
+    b2, b3 = ctx.politicas["B2"], ctx.politicas["B3"]
+    assert isinstance(b2, PoliticaB2) and isinstance(b3, PoliticaB3) and b2.modelo is b3.modelo
+    assert (b2.S, b2.semilla) == (b3.S, b3.semilla) and b2.firma_memoria() == b3.firma_memoria()
+    f = ev._firma_cache(ctx, "val", 5)
     assert f == ev._firma_cache(ctx, "val", 5) and f != ev._firma_cache(ctx, "val", 6)
+    b3.S += 1
+    assert ev._firma_cache(ctx, "val", 5) != f
+    adjuntar_fuente(gen10, "datos")
+    assert _contexto(d10, gen10).baselines == ("B1",)
+
+
+@pytest.mark.lento
+def test_b2_y_b3_con_planes_reales_son_validos_deterministas_y_quedan_bajo_la_cota(d10, gen10, s_chico):
+    """El arnés completo con los planes de verdad (S = 20 sorteos): las cuatro políticas respetan la máscara, repetir da lo mismo y el
+    margen medio de cada método queda bajo UB-IM."""
+    import evaluation as ev
+    ctx = _contexto(d10, gen10, agente_chico(d10.n))
+    escenarios = _escenarios_val(gen10, 8, semilla=9)
+    nodos = np.arange(8) % d10.n
+    for nombre in ("B2", "B3", "DRL-dest+dp"):
+        reg = _Registro(ctx.politica(nombre))
+        r1 = ev.ejecutar_lote(reg, ctx.env, escenarios, nodos, d10.dist)
+        r2 = ev.ejecutar_lote(ctx.politica(nombre), ctx.env, escenarios, nodos, d10.dist)
+        assert len(reg.pasos) > 0 and all(np.isfinite(x["margen"]) for x in r1)
+        for a, b in zip(r1, r2):
+            assert a["margen"] == b["margen"] and a["ruta"] == b["ruta"]
+    df = ev.evaluar_escenarios_simulados(agente_chico(d10.n), gen10, d10.tm, d10.dist, d10.diesel, d10.n, d10.avail, d10.p95,
+                                         M=16, verbose=False)
+    assert set(df["metodo"]) == set(ev._METODOS) and df["ub_im"].notna().all()
+    medias = df.groupby("metodo")[["margen", "ub_im"]].mean()
+    assert (medias["margen"] <= medias["ub_im"]).all()

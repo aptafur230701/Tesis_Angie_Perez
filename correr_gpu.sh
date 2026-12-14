@@ -112,10 +112,10 @@ if [[ "$codigo" != "0" ]]; then
     echo "ERROR: la corrida terminó con errores (código $codigo); busca las líneas ERROR en la salida."
 fi
 if [[ "${SOLO_BASELINES:-0}" == "1" ]]; then
-    echo "No destruyas esta máquina antes de evaluar (datos/cache_eval/ no sirve en otra). Para guardar: baselines/datos/ubdp_tabla_*.npz"
+    echo "No destruyas esta máquina antes de evaluar (datos/cache_eval/ no sirve en otra). Para guardar: baselines/datos/pronostico_*.npz"
 elif [[ -n "${PRECIO:-}" ]]; then
-    echo "Para guardar: results/<N>nodes/, checkpoints/precio_*/ y baselines/datos/ubdp_tabla_*.npz"
+    echo "Para guardar: results/<N>nodes/, checkpoints/precio_*/ y baselines/datos/pronostico_*.npz"
 else
-    echo "Para guardar: results/<N>nodes/, checkpoints/am_checkpoint_<N>nodes*.pt y baselines/datos/ubdp_tabla_*.npz"
+    echo "Para guardar: results/<N>nodes/, checkpoints/am_checkpoint_<N>nodes*.pt y baselines/datos/pronostico_*.npz"
 fi
 exit "$codigo"

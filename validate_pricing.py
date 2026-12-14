@@ -13,13 +13,13 @@ en la GPU), así que el margen es el mismo de la evaluación.
       (a mayor: más fácil ganar) lleva a cotizar más alto (Spearman positivo con el LTR).
 
   (c) Margen de mejora del precio a ruta fija (`headroom_precio`): el DRL contra sus mismos destinos con (i) la regla
-      miope y (ii) el precio óptimo de la tabla de B3 (diagnóstico "DRL-dest+dp"; solo donde la tabla existe). Si
+      miope y (ii) el precio óptimo del plan de B3 (diagnóstico "DRL-dest+dp"; solo con la fuente "generador", donde B3 corre). Si
       DRL-dest+dp supera al DRL, el precio del DRL tiene margen; si no, la brecha con B3 está en el ruteo.
 
   Barrido de sensibilidad de la aceptación (`barrido_aceptacion`, aparte: `--barrido`). Los parámetros a0, b y γ son
       supuestos, así que se evalúa la política YA ENTRENADA y los baselines en otros mundos de aceptación, sin reentrenar.
       Solo cambia el mundo (sorteo de ganar, precio del competidor, reward); la creencia queda fija en el caso base, así
-      que el DRL, B1, B2 y B3 deciden con lo que sabían al entrenar y B3 usa una única tabla, la del caso base.
+      que el DRL, B1, B2 y B3 deciden con lo que sabían al entrenar (B2 y B3 planifican con la creencia del caso base).
       Rejilla: el caso base, una variable a la vez alrededor de él (VARIACIONES) y unas esquinas (ESQUINAS). Por celda
       y método: margen, fracción de millas cargadas, tasa de aceptación y fracción de cotizaciones en p90 (si a0 sube, el
       tope p90 puede limitar la política); y la brecha pareada del DRL frente a B3.
@@ -59,7 +59,6 @@ import evaluation as ev
 from pricing import N_NIVELES, U_NIVELES_ARR
 from mercado.market_process import MarketProcess, asegurar_parametros
 from problem_data import load_matrices
-from baselines.dp_relajada import cargar_o_calcular_tabla
 from stats_analysis import ic_bootstrap_media
 from transfer_learning import load_checkpoint_compatible
 
@@ -127,7 +126,7 @@ def headroom_precio(marg: pd.DataFrame, B: int = 2000, semilla: int = 20261127) 
     """Diferencia pareada de margen (USD por ciclo) entre variantes de precio sobre las MISMAS rutas del DRL.
 
     marg : columnas modo, escenario, metodo y margen. IC 95 % bootstrap sobre escenarios.
-    Filas: A − B para (DRL, miope), (dp, DRL) y (dp, miope); las de "dp" solo existen si la tabla de B3 está."""
+    Filas: A − B para (DRL, miope), (dp, DRL) y (dp, miope); las de "dp" solo existen si B3 corre."""
     rng = np.random.default_rng(semilla)
     filas = []
     for modo, g in marg.groupby("modo", sort=False):
@@ -216,7 +215,7 @@ def _figuras(cot, por_q, fig_dir):
 
 
 def validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out,
-                    M=MARKET_M_EVAL_WORLDS, tabla=None) -> dict:
+                    M=MARKET_M_EVAL_WORLDS) -> dict:
     """Corre (a) y (c) con `agent` y escribe <out>/pricing_val/{tables,figures}. Devuelve las tablas."""
     tab_dir, fig_dir = (os.path.join(out, "pricing_val", d) for d in ("tables", "figures"))
     os.makedirs(tab_dir, exist_ok=True)
@@ -224,17 +223,17 @@ def validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out,
     casos = _casos_de_prueba(n, M, market)
     print(f"\n--- Validación del precio ({n} nodos, {M} escenarios de prueba, semilla PRICING_VAL_SEED) ---")
 
-    metodos = ("DRL", "DRL-dest+miope") + (("DRL-dest+dp",) if tabla is not None else ())   # dp: solo con tabla de B3
-    if tabla is None:
-        print("  (sin tabla de B3 a este tamaño: no se calcula DRL-dest+dp)")
-    ctx = ev.ContextoEval(agent, market, tabla, tm, dist, diesel, n, avail, p95)
+    ctx = ev.ContextoEval(agent, market, tm, dist, diesel, n, avail, p95)
+    metodos = ("DRL", "DRL-dest+miope") + (("DRL-dest+dp",) if "B3" in ctx.politicas else ())   # dp: solo donde corre B3
+    if "B3" not in ctx.politicas:
+        print("  (sin B3 con la fuente \"datos\": no se calcula DRL-dest+dp)")
     marg_sim, cot = _correr(ctx, casos, metodos, registrar_metodos=metodos)
 
     # (a) nivel cotizado por el DRL según el estado
     cot_sim = cot[cot["metodo"] == "DRL"]
     por_q, rho = niveles_por_estado(cot_sim)
 
-    # (c) margen de mejora del precio a ruta fija: DRL vs miope vs precio de la tabla de B3, sobre las rutas del DRL
+    # (c) margen de mejora del precio a ruta fija: DRL vs miope vs precio del plan de B3, sobre las rutas del DRL
     head = headroom_precio(marg_sim)
 
     tablas = {"cotizaciones_drl": cot_sim.drop(columns=["modo", "metodo", "dia_abs"]),
@@ -262,8 +261,8 @@ def _casos_de_prueba(n: int, M: int, market):
 def barrido_aceptacion(agent, n, tm, dist, diesel, avail, p95, market, out,
                        M=MARKET_M_EVAL_WORLDS, celdas: list = None) -> dict:
     """Sensibilidad a la aceptación: la política entrenada y los baselines, sin reentrenar, en cada mundo de `celdas`
-    (por defecto `celdas_barrido()`). La creencia queda fija en CASO_BASE y solo cambia el mundo, así que B3 usa una única
-    tabla, la del caso base. Escribe <out>/pricing_val/tables/{barrido_aceptacion, barrido_brecha_drl_b3}.csv y los
+    (por defecto `celdas_barrido()`). La creencia queda fija en CASO_BASE y solo cambia el mundo, así que los planes de B2 y B3
+    son los del caso base. Escribe <out>/pricing_val/tables/{barrido_aceptacion, barrido_brecha_drl_b3}.csv y los
     devuelve. Al terminar el mercado queda con el mundo que tenía y la creencia suelta (creencia = mundo)."""
     celdas = celdas_barrido() if celdas is None else celdas
     tab_dir = os.path.join(out, "pricing_val", "tables")
@@ -272,8 +271,7 @@ def barrido_aceptacion(agent, n, tm, dist, diesel, avail, p95, market, out,
     filas, brechas = [], []
     try:
         market.fijar_creencia(*CASO_BASE)
-        tabla = cargar_o_calcular_tabla(market, tm, dist, diesel)            # None si la DP no es tratable a este tamaño
-        ctx = ev.ContextoEval(agent, market, tabla, tm, dist, diesel, n, avail, p95)   # tablas de B2: una vez
+        ctx = ev.ContextoEval(agent, market, tm, dist, diesel, n, avail, p95)   # el pronóstico de B2 y B3: una vez
         casos = _casos_de_prueba(n, M, market)
         metodos = ("DRL",) + ctx.baselines
         print(f"\n--- Barrido de sensibilidad de la aceptación ({n} nodos, {M} escenarios, {len(celdas)} celdas; "
@@ -331,8 +329,7 @@ def main():
     if args.barrido:
         barrido_aceptacion(agent, n, tm, dist, diesel, avail, p95, market, out, M=M)
         return
-    tabla = cargar_o_calcular_tabla(market, tm, dist, diesel)                # None si la DP no es tratable a este tamaño
-    validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out, tabla=tabla, M=M)
+    validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out, M=M)
 
 
 if __name__ == "__main__":

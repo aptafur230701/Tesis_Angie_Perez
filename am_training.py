@@ -31,7 +31,7 @@ from config import (
     DEVICE,
     SEED,
     TRAIN_START, TRAIN_DAYS,
-    MARKET_DIAS_EPISODIO,
+    MARKET_DIAS_EPISODIO, PENALIZACION_USD,
     get_n_updates,
     AM_D_H, AM_N_HEADS, AM_N_LAYERS, AM_D_FF, AM_PRE_NORM, AM_DROPOUT,
     PPO_N_EPISODES_PER_UPDATE, PPO_N_EPOCHS, PPO_BATCH_SIZE, PPO_RELLENAR_MINIBATCH,
@@ -54,7 +54,6 @@ from model.agent import AMRoutingAgent
 from model.encoder import COT_COLS
 from model.critic_head import CriticHead
 from registro_exploracion import medir_exploracion
-from baselines.dp_relajada import PENALIZACION_USD
 from model.debug_utils import check_tensor
 from evaluation import dias_de_salida, disenar_escenarios
 from rollout_grafo import RolloutGrafo

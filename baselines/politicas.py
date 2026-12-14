@@ -1,10 +1,10 @@
 """
 baselines/politicas.py
 ========================
-Políticas baseline no anticipativas: B1, B2 y B3
-(política de un paso sobre la tabla V de la DP, baselines/dp_relajada.py), en tensores de torch.
+B1 (greedy miope) y lo que comparte con B2 y B3 (baselines/b2_b3_memoria.py): la observación del lote, el valor inmediato de un arco y
+la regla de precio, en tensores de torch.
 
-Todas deciden para un LOTE de episodios a la vez en el dispositivo del entorno (la GPU en el servidor): en cada
+Las políticas deciden para un LOTE de episodios a la vez en el dispositivo del entorno (la GPU en el servidor): en cada
 paso reciben una `ObsLote` (máscara, tablero observado: cargas, precios por nivel y aceptación (a, b), nodo actual y hora
 de cada fila) y `decidir` devuelve el DESTINO y la OPCIÓN de precio de cada fila. B1 y B2 cotizan
 con una regla fija (`cotizar_regla`, por defecto REGLA_PRECIO_BASELINES = miope). Si la carga se pierde, la política vuelve a decidir en el mismo nodo con la lane enmascarada. Si no
@@ -13,14 +13,12 @@ acción de esperar.
 
 Cada lane tiene varias cargas: si se pierde una, se puede cotizar otra (pricing.valor_reintentos). El precio cuenta
 lo que cuesta perderlas todas (`cotizar_regla`): en la vuelta a casa es volver vacío (−c), no 0. B3 cotiza con el
-óptimo de su propia tabla (decide destino y precio a la vez).
+óptimo de su propio plan (decide destino y precio a la vez).
 
 El valor inmediato de un arco es el esperado con la cotización miope, max_k P_k·(p_k·d − c) con
 P_k = σ(a − b·logit(u_k)) (`valor_inmediato`); en la vuelta a casa, max_k P_k·p_k·d − c (perder es volver vacío); −c si la
-lane solo se puede recorrer VACÍA. Ninguna política recibe el escenario evaluado ni ve el competidor.
-
-B2 resuelve su recursión de una vez como una tabla hacia atrás (no depende del escenario). Los valores son los mismos
-que los de la recursión memoizada (y los empates se rompen igual: el destino de índice menor).
+lane solo se puede recorrer VACÍA. Ninguna política recibe el escenario evaluado, ve el competidor ni ve los tableros de días que
+todavía no han llegado. Los empates se rompen por el destino de índice menor.
 """
 
 from dataclasses import dataclass
@@ -29,17 +27,14 @@ import numpy as np
 import torch
 
 from config import (
-    MAX_DURATION, UBDP_DT_HORAS,
-    REGLA_PRECIO_BASELINES, COTIZACION_HORAS, COTIZACIONES_MAX_POR_NODO,
+    HORAS_DIA_MERCADO, MAX_DURATION, PENALIZACION_USD, UBDP_DT_HORAS,
+    REGLA_PRECIO_BASELINES, COTIZACIONES_MAX_POR_NODO,
 )
 from pricing import (
-    N_NIVELES, U_NIVELES_ARR, indice_nivel, prob_ganar, lane_cost_row, lane_cost_t, lane_reward_t, precios_niveles,
-    prob_ganar_t, valor_reintentos, valor_reintentos_t,
+    N_NIVELES, U_NIVELES_ARR, indice_nivel, lane_cost_t, prob_ganar_t, valor_reintentos_t,
 )
-from baselines.dp_relajada import TablaDP, PENALIZACION_USD
 from baselines.estado_mercado import EstadoMercado
 
-_DIA_HORAS = 14.0   # un día de mercado = 14 h (igual que el entorno)
 _VACIO = N_NIVELES  # índice de la opción VACÍO (= routing_env.OPCION_VACIO)
 _C = COTIZACIONES_MAX_POR_NODO
 _INF = float("inf")
@@ -64,7 +59,7 @@ class ObsLote:
     n_rech (B,)          : cotizaciones ya perdidas en esta visita al nodo.
     intentos (B, N)      : cargas de cada lane que se pueden cotizar todavía en esta visita.
     mercado              : `EstadoMercado` de hoy (cargas, mediana de precio e índice de toda la red) o None; lo piden
-                           las políticas con `usa_mercado` (B3 con memoria), las demás no lo necesitan.
+                           las políticas con `usa_mercado` (B2 y B3), B1 no lo necesita.
     """
     nodo: torch.Tensor
     casa: torch.Tensor
@@ -100,7 +95,7 @@ class ObsLote:
 
 class _Estatico:
     """Matrices fijas en el dispositivo. Dos costos: `costo` (la fila de la matriz,
-    con el diésel en su float32: valor inmediato, B3 y el entorno) y `costo64` (el diésel pasado a float64 antes de
+    con el diésel en su float32: valor inmediato, B2, B3 y el entorno) y `costo64` (el diésel pasado a float64 antes de
     dividir: la regla de precio)."""
 
     def __init__(self, time_matrix, distance_arr, diesel_arr, device, dt=UBDP_DT_HORAS):
@@ -114,7 +109,7 @@ class _Estatico:
         self.U = torch.as_tensor(U_NIVELES_ARR, dtype=torch.float64, device=dev)
         self.dt = float(dt)
         self.smax = int(np.floor(MAX_DURATION / self.dt + 1e-9))
-        self.por_dia = int(round(_DIA_HORAS / self.dt))                       # franjas de un día de mercado
+        self.por_dia = int(round(HORAS_DIA_MERCADO / self.dt))                       # franjas de un día de mercado
         f = np.floor(np.asarray(time_matrix, dtype=float) / self.dt + 1e-9).astype(np.int64)
         if f[~np.eye(f.shape[0], dtype=bool)].min() < 1:
             raise ValueError("Hay tiempos de viaje menores a una franja: la recursión no estaría bien "
@@ -127,7 +122,7 @@ class _Estatico:
         return torch.floor(t / self.dt + 1e-9).long().clamp(max=self.smax)
 
     def dia(self, s: int) -> int:
-        return int(s * self.dt / _DIA_HORAS + 1e-9)
+        return int(s * self.dt / HORAS_DIA_MERCADO + 1e-9)
 
 
 class _ConEstatico:
@@ -210,41 +205,6 @@ def cotizar_regla(obs: ObsLote, j: torch.Tensor, est: _Estatico, regla: str = RE
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Valores esperados por lane (tablas de B2, numpy, una vez por nº de nodos)
-# ═════════════════════════════════════════════════════════════════════════════
-
-def calcular_ev_esperado(market, distance_arr, diesel_arr, a_casa: bool = False) -> np.ndarray:
-    """(7, N, N): valor esperado de un arco futuro por lane y día de la semana, cotizando con la regla miope sobre
-    los cuantiles medios. Es el valor que usa B2 para los arcos futuros; se calcula una vez por número de nodos.
-
-    Con los días de ENTRENAMIENTO reales de ese día de la semana:
-        f_a[dow, j, l]   = fracción de días en que la lane tuvo a = min(cargas, COTIZACIONES_MAX_POR_NODO) cotizables
-        p̄_k[dow, j, l]  = precio del nivel k con los cuantiles medios de la lane (media de los días)
-        P̄_k[dow, j]     = media de σ(a_j − b·logit(u_k)) sobre los días y sus sorteos de LTR* (market.ltr_muestras)
-        V_a              = valor de la lane con a intentos (pricing.valor_reintentos; perderlos todos vale 0)
-        ev               = Σ_{a ≥ 1} f_a · V_a − f_0 · c            (sin carga el arco se recorre vacío)
-    a_casa=True: el arco cierra el ciclo, así que perder todas las cargas es volver vacío (base −c).
-    """
-    N = market.num_nodes
-    dist = np.asarray(distance_arr, dtype=float)
-    costo = lane_cost_row(dist, np.asarray(diesel_arr, dtype=float))
-    ev = np.zeros((7, N, N))
-    for k in range(7):
-        dias = market.dias_train_por_dow(k)
-        n = np.minimum(market.cargas_dias(dias), COTIZACIONES_MAX_POR_NODO)              # (días, N, N)
-        q_medio = np.mean([market.cuantiles_dia(int(d)) for d in dias], axis=0)         # (N, N, 6)
-        p = precios_niveles(q_medio)                                                     # (N, N, K)
-        P = np.mean([prob_ganar(U_NIVELES_ARR[None, None, :], market.ubicacion(market.ltr_muestras(d))[..., None],
-                                market.b_creida).mean(axis=0) for d in dias], axis=0)    # (N, K)
-        base = -costo if a_casa else np.zeros((N, N))
-        V, _ = valor_reintentos(P[:, None, :], p * dist[..., None] - costo[..., None], base, COTIZACIONES_MAX_POR_NODO)
-        ev[k] = -(n <= 0).mean(axis=0) * costo
-        for a in range(1, COTIZACIONES_MAX_POR_NODO + 1):
-            ev[k] += (n == a).mean(axis=0) * V[a]
-    return ev
-
-
-# ═════════════════════════════════════════════════════════════════════════════
 # B1
 # ═════════════════════════════════════════════════════════════════════════════
 
@@ -261,176 +221,3 @@ class PoliticaB1(_ConEstatico):
         est = self._est(obs.nodo.device)
         a = _argmax_primero(valor_inmediato(obs, est), obs.mascara)
         return a, cotizar_regla(obs, a, est, self.regla)
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# B2
-# ═════════════════════════════════════════════════════════════════════════════
-
-class PoliticaB2(_ConEstatico):
-    """B2, reoptimización determinista con valores esperados (CFA).
-
-    En cada nodo elige la jugada que maximiza el valor inmediato real de la fila observada más la mejor continuación
-    con los valores esperados de los arcos futuros (ev[dow, j, l], `calcular_ev_esperado`; el que cierra el ciclo,
-    ev_casa), y ejecuta solo el primer arco. El camión puede volver a pasar por un nodo, así que el futuro es
-    V[casa, día de salida, j, franja]: en cada nodo futuro se puede cerrar el ciclo o seguir a otro nodo l con tiempo
-    de volver a casa. Las franjas son de UBDP_DT_HORAS y los tiempos de viaje se redondean hacia abajo, como en
-    baselines/dp_relajada.py. La profundidad solo la acota MAX_DURATION.
-
-    Como ev no depende del escenario, V se calcula UNA vez, hacia atrás en las franjas, en el dispositivo (para todas las
-    casas y días de salida), y cada decisión es una lectura de la tabla.
-    """
-    nombre = "B2"
-    regla = REGLA_PRECIO_BASELINES
-
-    def __init__(self, market, time_matrix, distance_arr, diesel_arr, max_duration=MAX_DURATION, dt=UBDP_DT_HORAS):
-        if max_duration != MAX_DURATION or dt != UBDP_DT_HORAS:
-            raise ValueError("B2 usa MAX_DURATION y UBDP_DT_HORAS")
-        self._T_np, self._dist_np, self._diesel_np = time_matrix, distance_arr, diesel_arr
-        self._ev_np = calcular_ev_esperado(market, distance_arr, diesel_arr)                           # (7, N, N)
-        self._ev_casa_np = calcular_ev_esperado(market, distance_arr, diesel_arr, a_casa=True)         # arco de cierre
-        self._V = None
-
-    # ── Tabla ────────────────────────────────────────────────────────────────
-
-    def preparar(self, device) -> None:
-        """Arma la tabla V en `device` ahora (si no, se arma en la primera decisión)."""
-        self._tabla(self._est(device))
-
-    def _tabla(self, est: _Estatico) -> torch.Tensor:
-        """V (H, 7, N, S+1): V[h, d0, j, s] es el mejor valor de seguir desde j (llegada en la franja s)."""
-        if self._V is not None:
-            return self._V
-        dev, N, smax, F = est.device, est.N, est.smax, est.f
-        ev = torch.as_tensor(self._ev_np, device=dev)
-        ev_casa = torch.as_tensor(self._ev_casa_np, device=dev)
-        # (preparar() la arma antes de la primera decisión, para medir su tiempo aparte)
-        V = torch.zeros((N, 7, N, smax + 1), dtype=torch.float64, device=dev)
-        jj = est.jj
-        # factible[h, j, l]: l ∉ {j, h} y desde l todavía se puede volver (l → h) al llegar en s + f[j, l]
-        ida_vuelta = F[None, :, :] + F.T[:, None, :]                            # (H, j, l): f[j, l] + f[l, h]
-        distinto = (jj[None, None, :] != jj[None, :, None]) & (jj[None, None, :] != jj[:, None, None])
-        for s in range(smax, -1, -1):
-            dows = (torch.arange(7, device=dev) + est.dia(s)) % 7
-            mejor = ev_casa[dows].permute(2, 0, 1).clone()                      # (H, d0, j): cerrar el ciclo desde j
-            s_n = (s + F).clamp(max=smax)                                       # (j, l)
-            cont = V[:, :, jj[None, :].expand(N, N), s_n]                       # (H, d0, j, l) = V[h, d0, l, s + f_jl]
-            cand = ev[dows][None] + cont                                        # ev[dow, j, l] + V(l)
-            fact = distinto & (s + ida_vuelta <= smax)                          # (H, j, l)
-            cand = torch.where(fact[:, None], cand, torch.full_like(cand, -_INF))
-            V[:, :, :, s] = torch.maximum(mejor, cand.amax(dim=-1))
-        self._V = V
-        return V
-
-    # ── Decisión ─────────────────────────────────────────────────────────────
-
-    def decidir(self, obs: ObsLote, activo=None) -> tuple:
-        est = self._est(obs.nodo.device)
-        b, i, h, d0, t = obs.filas, obs.nodo, obs.casa, obs.dow0, obs.tiempo
-        r = valor_inmediato(obs, est, cierre=True)                              # (B, N)
-        # Ir a j ∉ {i, h}: r_j + V(j, franja de llegada). Cerrar en casa: r_h.
-        s_a = torch.floor((t[:, None] + est.T[i]) / est.dt + 1e-9).long().clamp(max=est.smax)   # (B, N)
-        cont = self._tabla(est)[h[:, None], d0[:, None], est.jj[None, :], s_a]                  # (B, N)
-        v = torch.where(est.jj[None, :] == h[:, None], r, r + cont)
-        v[b, i] = -_INF                                                        # j = i nunca es una jugada
-        a = _argmax_primero(v, obs.mascara)
-        return a, cotizar_regla(obs, a, est, self.regla)
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# B3
-# ═════════════════════════════════════════════════════════════════════════════
-
-class PoliticaB3(_ConEstatico):
-    """B3: un paso sobre la tabla V de la DP (baselines/dp_relajada.py) con los intentos de cotización.
-
-    Con el tablero observado del nodo i (precios por nivel, aceptación creída (a, b), cargas) y
-    G_jk(t) = r_jk + V(j, t + τ_ij) (V(casa) = 0), P_k = σ(a − b·logit(u_k)) y t_r = t + r · COTIZACION_HORAS:
-
-        B_r = max( E(t_r), max_j max_k [ P_k G_jk(t_r) + (1 − P_k) B_{r+1} ] )    (lanes con más de r cargas)
-        E(t) = max_j e_j(t): la mejor jugada sin carga
-        e_j(t) = R0_ij + V(j, t + τ_ij)                       (vacío a j: casa o reposicionamiento)
-
-    r cuenta los rechazos futuros, hasta los que quedan en la visita. Elige la jugada (j, k) que alcanza B_0: destino
-    y precio salen del mismo máximo (VACÍO si gana e_j). Empates por el índice menor.
-    """
-    nombre = "B3"
-
-    def __init__(self, tabla: TablaDP, time_matrix, distance_arr, diesel_arr):
-        self.tabla = tabla
-        self._T_np, self._dist_np, self._diesel_np = time_matrix, distance_arr, diesel_arr
-        self._t = None
-
-    def _tablas(self, dev):
-        """V (7, H, N, Ns) en el dispositivo (float32, como la tabla)."""
-        if self._t is None or self._t.device != dev:
-            self._t = torch.as_tensor(self.tabla.V).to(dev)
-        return self._t
-
-    def _s(self, tiempos):
-        return torch.floor(tiempos / self.tabla.dt + 1e-9).long().clamp(max=self.tabla.Ns - 1)
-
-    def _V(self, obs: ObsLote, est: _Estatico, s: torch.Tensor) -> torch.Tensor:
-        """(B, N) float64: el valor V(j, s) de seguir desde cada destino j llegando en la franja s (B, N) para la casa y el día de
-        salida de cada fila. Aquí, la tabla global; B3 con memoria lo sustituye por el plan del episodio."""
-        Vt = self._tablas(est.device)
-        return Vt[obs.dow0[:, None], obs.casa[:, None], est.jj[None, :], s].double()
-
-    def _resolver(self, obs: ObsLote, est: _Estatico) -> tuple:
-        """(v_cot, e1, Q) de la decisión AHORA (r = 0) para cada destino: el valor de la mejor cotización v_cot (B, N)
-        (la opción de precio que la alcanza es argmax Q (B, N, K)) y el de la mejor jugada sin carga e1 (B, N)."""
-        i, h, t = obs.nodo, obs.casa, obs.tiempo
-        r_k = lane_reward_t(obs.precios, torch.ones_like(obs.precios), est.dist[i][..., None], est.diesel[i][..., None])
-        r0 = lane_reward_t(torch.zeros_like(obs.precios[..., 0]), torch.zeros_like(obs.precios[..., 0]),
-                           est.dist[i], est.diesel[i])
-        P = _P(obs, est)[:, None, :]                                           # (B, 1, K)
-        cotiza = obs.opciones[..., :N_NIVELES].any(dim=-1)
-        vacia = obs.opciones[..., _VACIO]
-        es_i = est.jj[None, :] == i[:, None]
-        es_h = est.jj[None, :] == h[:, None]
-        T_i = est.T[i]                                                         # (B, N)
-
-        def cont(t_r):
-            """(B, N) V(j, t_r + τ_ij); 0 para casa."""
-            s = self._s(t_r[:, None] + T_i)
-            c = self._V(obs, est, s)
-            return torch.where(es_h, torch.zeros_like(c), c)
-
-        quedan = _C - obs.n_rech
-        B_ = torch.full((obs.B,), -_INF, dtype=torch.float64, device=est.device)
-        for r in range(_C, -1, -1):
-            t_r = t + r * COTIZACION_HORAS
-            c_r = cont(t_r)
-            e1 = torch.where(vacia, r0 + c_r, torch.full_like(c_r, -_INF))
-            # Como la máscara del entorno: lejos de casa se cotiza solo si, al perder, todavía se puede volver.
-            a_tiempo = (i == h) | (t_r + COTIZACION_HORAS + est.T[i, h] <= MAX_DURATION)
-            permitido = cotiza & a_tiempo[:, None] & (obs.intentos > r) & (r < quedan)[:, None] & ~es_i
-            Q = torch.where(permitido[..., None], P * (r_k + c_r[..., None]) + (1.0 - P) * B_[:, None, None],
-                            torch.full_like(r_k, -_INF))
-            v_cot = Q.amax(dim=-1)
-            Bn = torch.where(obs.mascara, torch.maximum(v_cot, e1), torch.full_like(e1, -_INF)).amax(dim=1)
-            Bn = torch.where(torch.isfinite(Bn), Bn, torch.full_like(Bn, PENALIZACION_USD))   # sin respaldo: falla
-            B_ = torch.where(r <= quedan, Bn, B_)
-        return v_cot, e1, Q
-
-    def decidir(self, obs: ObsLote, activo=None) -> tuple:
-        est = self._est(obs.nodo.device)
-        v_cot, e1, Q = self._resolver(obs, est)
-        a = _argmax_primero(torch.maximum(v_cot, e1), obs.mascara)
-        b = obs.filas
-        o = torch.where(v_cot[b, a] >= e1[b, a], Q[b, a].argmax(dim=-1), torch.full_like(a, _VACIO))
-        return a, o
-
-    def precio_en(self, obs: ObsLote, j: torch.Tensor, activo=None) -> torch.Tensor:
-        """Opción de B3 para un destino FIJADO desde afuera (comparación "rutas del DRL + precio de la tabla"; `activo` solo
-        lo usa B3 con memoria, para planificar únicamente las filas que siguen en curso): con el
-        mismo máximo de `decidir` pero restringido a j. El valor de lo que pasa después de un rechazo (B_1) sigue
-        siendo libre: se puede cambiar de destino. El nivel de precio que maximiza el valor, o VACÍO si gana la
-        jugada sin carga (la regla miope si la tabla no ve ninguna jugada en j)."""
-        est = self._est(obs.nodo.device)
-        v_cot, e1, Q = self._resolver(obs, est)
-        b, j = obs.filas, j.long()
-        vc, ve = v_cot[b, j], e1[b, j]
-        o = torch.where(vc >= ve, Q[b, j].argmax(dim=-1), torch.full_like(j, _VACIO))
-        sin_jugada = ~torch.isfinite(torch.maximum(vc, ve))
-        return torch.where(sin_jugada, cotizar_regla(obs, j, est, "miope"), o)

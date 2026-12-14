@@ -85,14 +85,11 @@ def d10():
     return Datos(N10)
 
 
-@pytest.fixture(scope="session")
-def tabla10(d10):
-    """Tabla V de la DP de B3, 10 nodos, S = 50 (la parte más lenta de los tests en CPU: ~5 min). Se guarda en
-    datos/cache_eval/ (no versionado) y se recarga mientras su firma (datos, mercado, S) no cambie."""
-    from baselines.dp_relajada import cargar_o_calcular_tabla
-    ruta = os.path.join(RAIZ, "datos", "cache_eval", f"tabla_tests_10nodos_{DEVICE.type}.npz")
-    return cargar_o_calcular_tabla(d10.market, d10.tm, d10.dist, d10.diesel, S=50, device=DEVICE, path=ruta,
-                                   verbose=False)
+@pytest.fixture()
+def s_chico(monkeypatch):
+    """Pocos sorteos del pronóstico en los planes de B2 y B3 (config.UBDP_S): los tests en CPU no necesitan mil."""
+    import config
+    monkeypatch.setattr(config, "UBDP_S", 20)
 
 
 def np_(x):
