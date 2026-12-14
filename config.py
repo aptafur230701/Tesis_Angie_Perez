@@ -376,8 +376,8 @@ VAL_CHECKS      = 60      # nº aproximado de chequeos de validación por entren
 
 
 def get_val_worlds(num_nodes: int) -> int:
-    """Escenarios de validación: 200 hasta 35 nodos, 300 desde 50 (≥ 3 escenarios por nodo de inicio)."""
-    return 200 if num_nodes < 50 else 300
+    """Escenarios de validación: 100 hasta 35 nodos, 150 desde 50 (≈ 3 escenarios por nodo de inicio a 50 nodos)."""
+    return 100 if num_nodes < 50 else 150
 
 
 # Tamaños de los bancos de escenarios de la fuente "generador" (mercado/generar_banco.py), por número de nodos. Cada banco guarda
@@ -386,13 +386,13 @@ def get_val_worlds(num_nodes: int) -> int:
 # sin repetir (semillas desde 100001 y 200001), los mismos en los dos regímenes.
 def get_train_scenarios(num_nodes: int) -> int:
     """K: escenarios del banco de entrenamiento (semillas 1..K)."""
-    return 1000 if num_nodes <= 100 else 800 if num_nodes <= 150 else 600
+    return 500 if num_nodes <= 100 else 400 if num_nodes <= 150 else 300
 
 
 def get_test_worlds(num_nodes: int) -> int:
-    """Escenarios del banco de prueba con la fuente "generador" (con "datos" son MARKET_M_EVAL_WORLDS): 500 hasta 100 nodos y 300 desde
+    """Escenarios del banco de prueba con la fuente "generador" (con "datos" son MARKET_M_EVAL_WORLDS): 250 hasta 100 nodos y 150 desde
     150, para que el banco quepa en disco. No depende de la máquina: una máquina sin GPU evalúa solo los primeros MARKET_M_EVAL_WORLDS."""
-    return 500 if num_nodes <= 100 else 300
+    return 250 if num_nodes <= 100 else 150
 
 
 # ── Baselines ─────────────────────────────────────────────────

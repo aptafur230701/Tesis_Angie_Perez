@@ -235,15 +235,25 @@ def bancos_necesarios(fuente: str, regimen: str, tablas: str, periodos) -> list:
     return list(dict.fromkeys(pares))
 
 
+def _hay_que_generar(ruta: str) -> bool:
+    """True si el banco no existe o es una carpeta con escenarios sin terminar (un .npz ya hecho no se toca)."""
+    if os.path.isdir(ruta):
+        return not np.load(os.path.join(ruta, "hechos.npy")).all()
+    return not os.path.exists(ruta)
+
+
 def verificar_bancos(num_nodos, fuente: str = None, regimen: str = None, tablas: str = None, carpeta=None,
-                     entrenar: bool = True, periodos=None) -> None:
+                     entrenar: bool = True, periodos=None, generar: bool = False, procesos: int = None) -> None:
     """Comprueba, ANTES de borrar o entrenar nada, que están los bancos que la corrida va a leer, para cada tamaño de `num_nodos` (un
     entero o una lista): FileNotFoundError con todos los que faltan y cómo generarlos; ValueError si un banco en carpeta está
     incompleto o es de otros nodos, o si se pide el período "train" de la configuración "alterna" (solo evalúa). Los valores por
     defecto son los de config (como `adjuntar_fuente`). Con "datos" y sin tablas del generador no se necesita ningún banco.
 
     periodos: los períodos de `fuente` que se leen. Por defecto, los de entrenar (entrenamiento, validación y prueba) o los de evaluar
-    solo la prueba (entrenar=False)."""
+    solo la prueba (entrenar=False).
+    generar: en vez de fallar, genera los bancos que faltan y termina los incompletos con los tamaños de config, todos en una sola
+    pasada (cada escenario se simula una vez para todos los tamaños de `num_nodos`). `procesos`: por defecto los núcleos, limitados
+    por la RAM libre. Uno completo de otros nodos o de otro régimen sigue siendo un error (no se sobrescribe)."""
     fuente = config.FUENTE_MERCADO if fuente is None else fuente
     regimen = config.REGIMEN_MERCADO if regimen is None else regimen
     tablas = (config.TABLAS_MERCADO or fuente) if tablas is None else tablas
@@ -251,6 +261,14 @@ def verificar_bancos(num_nodos, fuente: str = None, regimen: str = None, tablas:
     if fuente == "generador" and regimen == "alterna" and "train" in periodos:
         raise ValueError("la configuración alterna es solo para evaluar: no se entrena con ella (REGIMEN_MERCADO=entrenamiento)")
     faltan, tamanos = [], [int(num_nodos)] if isinstance(num_nodos, (int, np.integer)) else [int(n) for n in num_nodos]
+    if generar:        # todos los tamaños en una sola llamada: cada escenario se simula una vez para todos
+        from mercado import generar_banco as gb            # import aquí: generar_banco importa este módulo
+        lote = [(N, periodo, reg, gb.escenarios_banco(N, periodo)) for N in tamanos
+                for reg, periodo in bancos_necesarios(fuente, regimen, tablas, periodos)
+                if _hay_que_generar(_ruta_existente(reg, periodo, N, carpeta))]
+        if lote:
+            print(f"[bancos] a generar: {len(lote)} (se pueden interrumpir y retomar)", flush=True)
+            gb.generar_lote(lote, carpeta=carpeta, procesos=procesos)
     for N in tamanos:
         for reg, periodo in bancos_necesarios(fuente, regimen, tablas, periodos):
             ruta = _ruta_existente(reg, periodo, N, carpeta)

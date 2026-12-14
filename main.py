@@ -16,8 +16,9 @@ Uso
 ---
   NODOS=20,50,100 python main.py
 
-  Los tamaños se corren en orden y cada uno parte del checkpoint de su tamaño fuente (transfer learning, ver
-  transfer_learning.tamano_fuente). Sin NODOS se usa NODE_SIZES, en main(). Si un tamaño falla, se imprime el error y
+  Los tamaños se corren en orden y cada uno parte del checkpoint de su tamaño fuente si existe (transfer learning, ver
+  transfer_learning.tamano_fuente); si no, entrena desde cero. Todo lo demás (bancos de escenarios, tablas, cachés) se
+  genera solo si falta. Sin NODOS se usa NODE_SIZES, en main(). Si un tamaño falla, se imprime el error y
   se sigue con el siguiente. Los hiperparámetros salen solo de config.py.
 
   Variables de entorno: NODOS, PRECIO (o --precio), EVAL_ONLY=1 (solo evalúa el checkpoint guardado), SOLO_ENTRENAR,
@@ -545,7 +546,7 @@ def _verificar_fuentes(node_sizes: list, nombres: list, cwd: str) -> None:
                 raise ValueError(f"NODOS={node_sizes}: {N} parte de {fuente}, que está después; ponlos en orden.")
             ruta = _checkpoint_path(os.path.join(cwd, "checkpoints", nombre), fuente)
             if not os.path.exists(ruta):
-                raise FileNotFoundError(f"{nombre}: para entrenar {N} nodos falta su modelo de {fuente} nodos ({ruta}).")
+                continue                      # sin modelo previo, ese tamaño entrena desde cero (transfer_learning avisa)
             entrenado = torch.load(ruta, map_location="cpu", weights_only=False).get("precio", "aprendido")
             if entrenado != regla:
                 raise ValueError(f"{ruta} se entrenó con precio '{entrenado}' y es la fuente del brazo '{regla}'.")
@@ -790,7 +791,11 @@ def main():
     # ──────────────────────────────────────────────────────────────────────────
 
     # Antes de borrar o calcular nada: con FUENTE_MERCADO=generador (o TABLAS_MERCADO=generador) están los bancos que se van a leer.
-    verificar_bancos(NODE_SIZES, entrenar=not EVAL_ONLY and os.environ.get("SOLO_BASELINES", "0") != "1")
+    # Los que faltan se generan (los incompletos se terminan), todos los tamaños de NODE_SIZES en una pasada. Por defecto usa los núcleos
+    # que la RAM libre permite (~1,5 GB cada uno); BANCOS_PROCESOS=N fija el número y GENERAR_BANCOS=0 desactiva la generación (falla si falta alguno).
+    verificar_bancos(NODE_SIZES, entrenar=not EVAL_ONLY and os.environ.get("SOLO_BASELINES", "0") != "1",
+                     generar=os.environ.get("GENERAR_BANCOS", "1") != "0",
+                     procesos=int(os.environ["BANCOS_PROCESOS"]) if os.environ.get("BANCOS_PROCESOS") else None)
 
     cwd = os.path.dirname(os.path.abspath(__file__))
     if not BRAZO:

@@ -307,9 +307,16 @@ def build_agent_for_training(
     learning); si no, crea un agente con pesos aleatorios. de_esta_corrida: ver get_source_checkpoint.
     """
     if use_transfer and num_nodes in NODE_SEQUENCE:
-        # Sin el checkpoint fuente, get_source_checkpoint lanza FileNotFoundError: con USE_TRANSFER=True no se cae en
-        # silencio a pesos aleatorios (sería una corrida de horas que no es la del diseño).
-        source = get_source_checkpoint(base_dir, num_nodes, de_esta_corrida)
+        # Si hay checkpoint del tamaño fuente de una sesión anterior, se parte de él; si no, se entrena desde cero (con aviso).
+        # Si el fuente se entrenó en ESTA corrida y no está, es un error real y se propaga.
+        try:
+            source = get_source_checkpoint(base_dir, num_nodes, de_esta_corrida)
+        except FileNotFoundError as e:
+            if de_esta_corrida:
+                raise
+            print(f"\n  [Transfer] AVISO: no hay checkpoint fuente para {num_nodes} nodos, se entrena desde pesos aleatorios.\n"
+                  f"             {str(e).splitlines()[0]}")
+            source = None
         if source is not None:
             if verbose:
                 import hashlib
