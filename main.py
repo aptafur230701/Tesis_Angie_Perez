@@ -23,9 +23,11 @@ Uso
   Variables de entorno: NODOS, PRECIO (o --precio), EVAL_ONLY=1 (solo evalúa el checkpoint guardado), SOLO_ENTRENAR,
   SOLO_BASELINES y FUENTE_<N> (tamaño del que parte N).
 
-Mercado de los episodios (config.py): FUENTE_MERCADO=datos (por defecto, días reales) o generador (bancos de escenarios, ver
-mercado/generar_banco.py); REGIMEN_MERCADO (entrenamiento, o alterna solo para evaluar) y TABLAS_MERCADO. Con el generador se
-entrena con el régimen de entrenamiento y después se comparan los regímenes con `python comparar_regimenes.py`.
+Mercado de los episodios (config.py): FUENTE_MERCADO=generador (por defecto: bancos de escenarios, ver mercado/generar_banco.py)
+o datos (días reales); REGIMEN_MERCADO (entrenamiento, o alterna solo para evaluar) y TABLAS_MERCADO. Con el generador se
+entrena con el régimen de entrenamiento y después se comparan los regímenes con `python comparar_regimenes.py`. La corrida
+imprime la fuente al inicio del log, y los bancos de cada tamaño tienen que existir antes de empezar (se comprueba antes de
+borrar nada).
 
 Ablación de la decisión de precio (--precio, o la variable de entorno PRECIO)
 ----------------------------------------------------------------------------
@@ -292,7 +294,7 @@ def _evaluate_and_report(
     tabla = cargar_o_calcular_tabla(market_process, time_matrix, distance_arr, diesel_arr)
     # B1, B2, B3 y UB-IM no dependen del DRL: se calculan una vez por nº de nodos y se reusan
     # entre corridas mientras no cambien el proceso, la tabla V ni el diseño.
-    print("\n--- Evaluación en los escenarios de prueba (salidas en octubre) ---")
+    print(f"\n--- Evaluación en los escenarios de prueba ({_texto_prueba(market_process)}) ---")
     sim_df = evaluar_escenarios_simulados(
         agent, market_process, tabla, time_matrix, distance_arr, diesel_arr, NUM_NODES,
         avail_expected_arr, reward_global_p95, periodo="test",
@@ -304,7 +306,7 @@ def _evaluate_and_report(
     print(f"\n{'='*60}")
     print(f"  SUMMARY — {NUM_NODES} nodes  [{label}]")
     print(f"{'='*60}")
-    imprimir_resumen(sim_df, "Escenarios de prueba (salidas en octubre)")
+    imprimir_resumen(sim_df, f"Escenarios de prueba ({_texto_prueba(market_process)})")
     print(f"\n  Entrenamiento del DRL        : {train_time:.1f} s")
     print("  Tabla V de B3                : " + _texto_tabla(tabla))
     print(f"{'='*60}")
@@ -379,7 +381,7 @@ def _run_one_size(
     # (checkpoint) escenarios de septiembre y la evaluación (B2, B3, UB-IM) escenarios de octubre.
     asegurar_parametros()
     market_process = MarketProcess(NUM_NODES)
-    adjuntar_fuente(market_process)      # config.FUENTE_MERCADO: "datos" (días reales, como siempre) o "generador" (bancos)
+    adjuntar_fuente(market_process)      # config.FUENTE_MERCADO: "generador" (bancos, por defecto) o "datos" (días reales)
     # Lo que el agente sabe del mercado (disponibilidad esperada, P95 del reward, estadísticas por lane, desviación del índice): con las
     # tablas del generador (config.TABLAS_MERCADO, o las de la fuente), las de sus días de referencia en vez de las de los días reales.
     avail_expected_arr, reward_global_p95 = market_process.tablas_del_agente(distance_arr, diesel_arr, avail_expected_arr,
@@ -696,6 +698,24 @@ def _leer_precios(argv: list, entorno: dict) -> list:
     return precios
 
 
+def _texto_prueba(market) -> str:
+    """De dónde salen los escenarios de prueba, para los títulos del log: días reales de octubre o banco de prueba del generador."""
+    if market.fuente is None:
+        return "salidas en octubre"
+    return f"banco de prueba del generador, régimen {market.fuente['regimen']}"
+
+
+def _imprimir_mercado() -> None:
+    """La fuente del mercado de la corrida (config.py), en el log: de ella depende qué son los escenarios, las tablas y B3."""
+    import config
+    tablas = config.TABLAS_MERCADO or config.FUENTE_MERCADO
+    texto = f"Mercado: fuente={config.FUENTE_MERCADO}"
+    if config.FUENTE_MERCADO == "generador":
+        texto += f" | régimen={config.REGIMEN_MERCADO} | bancos={config.BANCOS_DIR}"
+    print(f"{texto} | tablas de agente y baselines={tablas} | B3 "
+          f"{'con memoria del mercado (plan por episodio)' if tablas == 'generador' else 'con tabla global (días reales)'}", flush=True)
+
+
 def _imprimir_entorno() -> None:
     """Hardware y modo de cómputo al inicio del log (para saber, al leer un log, en qué máquina y con qué numérica
     corrió)."""
@@ -775,6 +795,7 @@ def main():
     cwd = os.path.dirname(os.path.abspath(__file__))
     if not BRAZO:
         _imprimir_entorno()
+        _imprimir_mercado()
 
     if os.environ.get("SOLO_BASELINES", "0") == "1":
         # Ni entrena ni limpia: results/ y checkpoints/ quedan como estaban.

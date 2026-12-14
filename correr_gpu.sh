@@ -20,6 +20,9 @@
 #   NODOS=20,50,100 SOLO_BASELINES=1 nohup bash correr_gpu.sh > /dev/null 2>&1 &                 # la que evaluará
 #   NODOS=20,50,100 PRECIO=mediana,miope,aprendido EVAL_ONLY=1 bash correr_gpu.sh                # en la de baselines
 #
+# Mercado: por defecto el generador (FUENTE_MERCADO=generador; hacen falta los bancos de cada tamaño en bancos/). Para los días
+# reales: FUENTE_MERCADO=datos bash correr_gpu.sh
+#
 # La corrida la definen main.py y config.py: esto solo fija el entorno del proceso.
 #
 #SBATCH --job-name=drl-ruteo-precio
@@ -38,6 +41,10 @@ RAIZ="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 cd "$RAIZ"
 
 export NODOS="${NODOS:-50}"
+# Mercado de los episodios: por defecto el generador (bancos en bancos/, ver mercado/generar_banco.py), para el DRL y los baselines
+# (B3 con memoria). FUENTE_MERCADO=datos vuelve a los días reales. main.py comprueba los bancos antes de borrar o entrenar nada.
+export FUENTE_MERCADO="${FUENTE_MERCADO:-generador}"
+export REGIMEN_MERCADO="${REGIMEN_MERCADO:-entrenamiento}"
 export PYTHONUNBUFFERED=1            # la salida se ve en vivo
 export PYTHONIOENCODING=utf-8        # tildes en la salida aunque la consola no sea UTF-8
 # Caché en disco de torch.compile: una relanzada no vuelve a compilar desde cero (~2 min de inductor).
@@ -67,7 +74,7 @@ export TORCHINDUCTOR_COMPILE_THREADS="$HILOS"
 
 PYTHON="${PYTHON:-python}"
 {
-    echo "== $(date) | $(hostname) | raíz $RAIZ | NODOS=$NODOS | hilos de CPU: $HILOS (visibles: $(nproc --all))"
+    echo "== $(date) | $(hostname) | raíz $RAIZ | NODOS=$NODOS | FUENTE_MERCADO=$FUENTE_MERCADO | hilos de CPU: $HILOS (visibles: $(nproc --all))"
     nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader || echo "nvidia-smi no disponible"
     # La GPU tiene que estar en las arquitecturas del torch instalado (RTX 4090 = sm_89, A100 = sm_80).
     "$PYTHON" -c "

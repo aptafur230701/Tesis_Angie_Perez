@@ -4,7 +4,7 @@ excel_report.py
 Libro de Excel con los resultados de la evaluación. Tres hojas:
   · Resumen     — por método, en tres grupos (DRL y sus rutas con precio fijo, baselines, cota UB-IM): margen
                   medio con IC95, diferencia pareada contra el DRL, gap contra UB-IM, millas cargadas y aceptación, en
-                  los escenarios simulados con salida en el período de prueba (octubre); tiempos fuera de línea.
+                  los escenarios simulados del período de prueba (octubre con los días reales; el banco de prueba con el generador); tiempos fuera de línea.
   · Comparación — la agrega stats_analysis.append_comparacion_to_excel (DRL − cada método, Wilcoxon + Holm).
   · Rutas y precios — agregar_rutas_y_precios: una fila por tramo de cada ciclo del DRL con sus millas y su precio
                   cotizado, más una fila de total por ciclo.
@@ -18,6 +18,7 @@ from openpyxl import Workbook
 from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
+import config
 from evaluation import resumen_metodos
 
 # ── Palette ───────────────────────────────────────────────────
@@ -122,8 +123,14 @@ _COMO_LEER = (
     "… 0.9) con que el método cotizó; más alto = más caro. Cargas por debajo del costo: ganadas a un precio menor "
     "que el costo por milla. La hoja Comparación indica qué diferencias son estadísticamente significativas.")
 
-_TITULO_SIM = ("ESCENARIOS DE PRUEBA: salidas del 1 al 26 de octubre de 2026, mercados generados con el modelo de "
-               "mercado (ajustado solo con junio–agosto). Octubre no se usó para entrenar ni para elegir el modelo.")
+_GENERADOR = config.FUENTE_MERCADO != "datos"        # la fuente de los episodios de esta corrida (config.FUENTE_MERCADO)
+
+_TITULO_SIM = (
+    "ESCENARIOS DE PRUEBA: un escenario de 30 días por caso, del banco de prueba del generador de mercado (semillas distintas "
+    "de las del entrenamiento y la validación). El banco de prueba no se usó para entrenar ni para elegir el modelo."
+    if _GENERADOR else
+    "ESCENARIOS DE PRUEBA: salidas del 1 al 26 de octubre de 2026, mercados generados con el modelo de "
+    "mercado (ajustado solo con junio–agosto). Octubre no se usó para entrenar ni para elegir el modelo.")
 
 
 def _bloque_resumen(ws, row, titulo, color_oscuro, color_claro, resumen):
@@ -259,13 +266,16 @@ def guardar_escenarios(sim_df: pd.DataFrame, path: str) -> None:
 
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
-_ETIQUETA_SIM = "Prueba (oct)"
+_ETIQUETA_SIM = "Prueba" if _GENERADOR else "Prueba (oct)"
 
 _COMO_LEER_RUTAS = (
     "CÓMO LEER ESTA HOJA. Una fila por tramo de cada ciclo del DRL, en el orden en que se recorre, con una fila de "
     "total al cierre de cada ciclo. Escenario: el caso de prueba, el mismo para todos los métodos: un camión con base "
-    "en una ciudad que sale un día de octubre de 2026, en un mercado generado por el modelo de mercado a partir de "
-    "ese día. Precios (USD por milla): el precio cotizado es el "
+    + ("en una ciudad que sale un día de un escenario del banco de prueba del generador de mercado. "
+       if _GENERADOR else
+       "en una ciudad que sale un día de octubre de 2026, en un mercado generado por el modelo de mercado a partir de "
+       "ese día. ")
+    + "Precios (USD por milla): el precio cotizado es el "
     "precio al que el DRL ganó la carga, el mismo con que se calcula el margen del ciclo. Todos "
     "los precios son percentiles (p10 … p90) de las tarifas publicadas ese día en esa ruta. Costo por milla: diésel "
     "+ costo operativo (el precio mínimo para no perder dinero). Margen del tramo = ingreso − costo (con carga) o "

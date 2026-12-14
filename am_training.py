@@ -719,8 +719,13 @@ def run_am_training(
 
     print(f"\n--- Entrenamiento AM-PPO en {DEVICE}: {total_episodes} episodios "
           f"({n_updates} updates × {n_episodes_per_update} ep/update) ---")
-    print("Mercado: realizaciones diarias — cada episodio sortea una vez hub inicial, día real inicial.")
-    print(f"Validación: {val.M} episodios fijos con salida en septiembre (semilla {MARKET_SEED_VAL})")
+    if market_process.fuente is None:
+        print("Mercado: realizaciones diarias — cada episodio sortea una vez hub inicial, día real inicial.")
+        print(f"Validación: {val.M} episodios fijos con salida en septiembre (semilla {MARKET_SEED_VAL})")
+    else:
+        print(f"Mercado: generador (régimen {market_process.fuente['regimen']}) — cada episodio toma un escenario del banco de "
+              f"entrenamiento (hub inicial y ventana al azar).")
+        print(f"Validación: {val.M} episodios fijos, uno por escenario del banco de validación")
 
     best_score = -np.inf
     ventana = deque(maxlen=CKPT_WINDOW)     # selección por media móvil: pesos (CPU) y score de las últimas validaciones

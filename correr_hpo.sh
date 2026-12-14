@@ -15,6 +15,9 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$RAIZ"
 
 export PYTHONUNBUFFERED=1            # la salida se ve en vivo
+# Mercado de los trials: por defecto el generador (hacen falta los bancos de 20 nodos en bancos/); FUENTE_MERCADO=datos, días reales.
+export FUENTE_MERCADO="${FUENTE_MERCADO:-generador}"
+export REGIMEN_MERCADO="${REGIMEN_MERCADO:-entrenamiento}"
 export PYTHONIOENCODING=utf-8        # tildes en la salida aunque la consola no sea UTF-8
 PYTHON="${PYTHON:-python}"
 
@@ -42,7 +45,7 @@ mkdir -p results/20nodes
 
 {
     echo "== $(date) | $(hostname) | GPUs: $GPUS | hilos de CPU: $HILOS (visibles: $(nproc --all)), $POR_GPU por GPU"
-    echo "== commit $(git rev-parse --short HEAD 2>/dev/null || echo '?') | argumentos: $*"
+    echo "== commit $(git rev-parse --short HEAD 2>/dev/null || echo '?') | FUENTE_MERCADO=$FUENTE_MERCADO | argumentos: $*"
     nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
     free -g | head -2 || true
     "$PYTHON" -c "

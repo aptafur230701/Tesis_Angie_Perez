@@ -79,8 +79,8 @@ def tabla(rutas: dict) -> pd.DataFrame:
 
 
 _COMO_LEER = (
-    "CÓMO LEER ESTA HOJA. Cada fila compara el margen medio por ciclo de A y de B en los escenarios de prueba (salidas "
-    "de octubre); Diferencia = A − B en USD. Los brazos son el mismo DRL entrenado con distinta decisión de precio: "
+    "CÓMO LEER ESTA HOJA. Cada fila compara el margen medio por ciclo de A y de B en los escenarios de prueba (los "
+    "mismos para los tres brazos); Diferencia = A − B en USD. Los brazos son el mismo DRL entrenado con distinta decisión de precio: "
     "mediana (siempre la tarifa mediana publicada), miope (el precio que maximiza la ganancia esperada del tramo) y "
     "aprendido (el modelo propuesto, que elige el precio). IC 95%: intervalo bootstrap de la diferencia. p-valor: "
     "Wilcoxon de una cola (¿A gana más que B?) con corrección de Holm en cada tabla; cuando A pierde queda cerca de 1, "

@@ -347,13 +347,14 @@ MARKET_M_EVAL_WORLDS = 1000 if EN_GPU else 100   # M: nº de escenarios de evalu
                                 # las corridas y baselines ven los MISMOS escenarios.
 
 # ── Fuente del mercado de los episodios ──────────────────────
-# "datos": los episodios salen del proceso ajustado a los días reales (market_process.episodios).
-# "generador": cada episodio toma un escenario de un banco generado con mercado/generar_banco.py (carga, cuantiles, LTR,
-# índice y día de la semana del escenario; mercado/fuente_generador.py).
+# "generador" (por defecto): cada episodio toma un escenario de un banco generado con mercado/generar_banco.py (carga, cuantiles, LTR,
+# índice y día de la semana del escenario; mercado/fuente_generador.py). Entrenamiento, validación, prueba, DRL y baselines (B3 con
+# memoria incluido) leen del mismo generador.
+# "datos": los episodios salen del proceso ajustado a los días reales (market_process.episodios). Solo con FUENTE_MERCADO=datos.
 # REGIMEN_MERCADO (solo con "generador"): "entrenamiento" es el mercado en el que se entrena y se evalúa en condiciones
 # normales; "alterna" es el tipo septiembre-octubre y SOLO sirve para evaluar una política ya entrenada.
 # Los bancos están en BANCOS_DIR (relativo a la raíz del proyecto): carpetas banco_<regimen>_<train|val|test>_<N>nodos/.
-FUENTE_MERCADO  = os.environ.get("FUENTE_MERCADO", "datos")                # "datos" | "generador"
+FUENTE_MERCADO  = os.environ.get("FUENTE_MERCADO", "generador")            # "generador" | "datos"
 REGIMEN_MERCADO = os.environ.get("REGIMEN_MERCADO", "entrenamiento")       # "entrenamiento" | "alterna"
 BANCOS_DIR      = os.environ.get("BANCOS_DIR", "bancos")
 

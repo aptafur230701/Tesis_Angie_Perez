@@ -255,6 +255,7 @@ def _leer_orden() -> dict:
 def _worker(args) -> None:
     """Carga datos una vez y entrena cada orden "entrenar" con los mismos RecursosEntrenamiento (entorno, validación,
     compilaciones y red), hasta "salir" o hasta que se cierre su entrada estándar."""
+    from mercado.fuente_generador import adjuntar_fuente
     from mercado.market_process import MarketProcess
     from problem_data import load_matrices
 
@@ -262,6 +263,9 @@ def _worker(args) -> None:
     am_training.VAL_CHECKS = 20        # valida solo en los puntos de log (n_updates // 20), los que ve el HPO
     time_matrix, _, _, distance_arr, diesel_arr, _, avail_expected_arr, reward_global_p95 = load_matrices(args.num_nodes)
     market_process = MarketProcess(args.num_nodes)
+    adjuntar_fuente(market_process)      # config.FUENTE_MERCADO: la misma fuente (y tablas) que main.py
+    avail_expected_arr, reward_global_p95 = market_process.tablas_del_agente(distance_arr, diesel_arr, avail_expected_arr,
+                                                                             reward_global_p95)
     est_lane = market_process.estadisticas_dow(distance_arr, diesel_arr)
     recursos = am_training.RecursosEntrenamiento()
     print(f"Trabajador listo en {time.time() - t0:.0f} s (dispositivo {config.DEVICE}, "
@@ -686,8 +690,10 @@ def run(num_nodes: int = HPO_NUM_NODES, n_trials: int = 50, updates_por_trial: i
         updates_confirmacion: int = None, semillas_confirmacion: int = 1) -> dict:
     """Corre (o continúa) el estudio, confirma los mejores y devuelve los hiperparámetros ganadores (nombres de
     config.py)."""
+    from mercado.fuente_generador import verificar_bancos
     from mercado.market_process import asegurar_parametros
 
+    verificar_bancos(num_nodes)      # antes de lanzar nada: están los bancos de la fuente de config.FUENTE_MERCADO
     optuna.logging.set_verbosity(optuna.logging.WARNING)   # el progreso lo imprime este módulo (más corto)
     out_dir = salida or _dir_salida(num_nodes)
     os.makedirs(out_dir, exist_ok=True)
@@ -719,6 +725,8 @@ def run(num_nodes: int = HPO_NUM_NODES, n_trials: int = 50, updates_por_trial: i
         failed_trial_callback=optuna.storages.RetryFailedTrialCallback(max_retry=1),
     )
     study_name = f"ppo_hpo_{num_nodes}nodes_{sampler_name}_u{updates_por_trial}_s{n_semillas}"
+    if config.FUENTE_MERCADO != "datos":       # otro mercado, otro estudio: no se mezclan los trials con los de días reales
+        study_name += f"_{config.FUENTE_MERCADO}"
     if sampler_name == "random":
         sampler = optuna.samplers.RandomSampler(seed=SEED)
     else:
