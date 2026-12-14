@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from conftest import N10
-from config import COTIZACIONES_MAX_POR_NODO, MARKET_DIAS_EPISODIO
+from config import COTIZACIONES_MAX_POR_NODO, MARKET_DIAS_EPISODIO, get_val_worlds
 from pricing import indice_nivel, lane_cost_row, precios_niveles
 from problem_data import lane_reward, orden_hubs
 from test_fuente_generador import escribir_banco
@@ -133,7 +133,7 @@ def test_entrenar_y_evaluar_con_las_tablas_del_generador(d10, tmp_path, monkeypa
     import config
     banco_con_hoyos(tmp_path)
     for k, periodo in enumerate(("val", "test")):
-        escribir_banco(ruta_banco("entrenamiento", periodo, N10, tmp_path), n=200 if periodo == "val" else 40, semilla=20 + k)
+        escribir_banco(ruta_banco("entrenamiento", periodo, N10, tmp_path), n=get_val_worlds() if periodo == "val" else 40, semilla=20 + k)
     monkeypatch.setattr(config, "MARKET_REF_DIAS_POR_DOW", 6)
     m = d10.market
     try:

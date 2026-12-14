@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from conftest import N10, agente_chico, generador
-from config import DEVICE, MARKET_DIAS_EPISODIO
+from config import DEVICE, MARKET_DIAS_EPISODIO, get_val_worlds
 from problem_data import orden_hubs
 
 DIAS = 30
@@ -139,7 +139,7 @@ def con_generador(d10, tmp_path):
         for k, periodo in enumerate(("train", "val", "test")):
             if regimen == "alterna" and periodo == "train":
                 continue
-            escribir_banco(ruta_banco(regimen, periodo, N10, carpeta=tmp_path), n=200 if periodo == "val" else 40,
+            escribir_banco(ruta_banco(regimen, periodo, N10, carpeta=tmp_path), n=get_val_worlds() if periodo == "val" else 40,
                            regimen=regimen, semilla=10 * k + (regimen == "alterna"))
 
     def usar(regimen):
@@ -199,7 +199,8 @@ def test_banco_en_carpeta_da_las_mismas_ventanas_que_el_npz(tmp_path):
     from mercado.fuente_generador import BancoEscenarios
     kw = dict(n=40, semilla=4)
     npz = BancoEscenarios(escribir_banco(tmp_path / "b.npz", **kw), nodos=orden_hubs()[:N10], regimen="entrenamiento")
-    carpeta = BancoEscenarios(escribir_banco_carpeta(tmp_path / "b", **kw), nodos=orden_hubs()[:N10], regimen="entrenamiento")
+    carpeta = BancoEscenarios(escribir_banco_carpeta(tmp_path / "b", **kw), nodos=orden_hubs()[:N10], regimen="entrenamiento",
+                              ram_max_gb=0)                           # 0: ni lo que cabe se lee a la RAM
     assert carpeta.n == npz.n == 40 and carpeta.dias == DIAS
     assert isinstance(carpeta.loads, np.memmap) and isinstance(carpeta.cuant, np.memmap)       # no se carga entero a la RAM
     for orden in (False, True):
@@ -238,11 +239,12 @@ def test_main_comprueba_los_bancos_antes_de_borrar_los_resultados_anteriores(tmp
     for k in ("PRECIO", "EVAL_ONLY", "SOLO_BASELINES", "SOLO_ENTRENAR"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("NODOS", "20")
+    monkeypatch.setenv("GENERAR_BANCOS", "0")                  # sin generar: el banco que falta se avisa
     monkeypatch.setattr(main, "_imprimir_entorno", lambda: None)
 
     def no_debe_llamarse(*a, **k):
         raise AssertionError("se borraron resultados antes de comprobar los bancos")
 
     monkeypatch.setattr(main, "_limpiar_salidas_previas", no_debe_llamarse)
-    with pytest.raises(FileNotFoundError, match="banco_entrenamiento_train_20nodos"):
+    with pytest.raises(FileNotFoundError, match="banco_entrenamiento_train_194nodos"):
         main.main()

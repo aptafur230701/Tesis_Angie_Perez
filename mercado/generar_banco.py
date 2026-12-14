@@ -1,34 +1,34 @@
 """
 generar_banco.py
 ================
-Genera los bancos de escenarios de la fuente "generador" (mercado/fuente_generador.py) ya recortados a los N nodos del DRL.
+Genera los bancos de escenarios de la fuente "generador" (mercado/fuente_generador.py). Hay UN banco por régimen y período, siempre con
+los 194 hubs: cada tamaño de red lee de él sus primeros N nodos (`BancoEscenarios`), así que se genera una sola vez.
 
-  python -m mercado.generar_banco --nodos 194 --periodo train,val --regimen entrenamiento [--procesos 8] [--n K]
-  python -m mercado.generar_banco --nodos 194 --plan          # tamaños en disco de cada banco, sin generar nada
-  python -m mercado.generar_banco --nodos 20,50,100           # varios tamaños: cada escenario se simula una sola vez
+  python -m mercado.generar_banco                      # régimen entrenamiento: train, val y test (config.BANCO_ESCENARIOS)
+  python -m mercado.generar_banco --regimen alterna    # solo val y test (la configuración alterna no se entrena)
+  python -m mercado.generar_banco --plan               # cuántos escenarios y GB ocupa cada banco, sin generar nada
+  python -m mercado.generar_banco --procesos 4         # por defecto, los núcleos que la máquina asignó (ver `nucleos_asignados`)
 
-Cada escenario se simula con los 194 hubs (analisis_mercado/codigo/escenarios_drl.py, 1,2 s) y se recorta a los primeros N
-nodos del orden del DRL (`problem_data.orden_hubs()[:N]`): las cargas, los cuantiles, el LTR, el día de la semana y el día de salida
-son los de la red completa; el índice de mercado se calcula entre los 194 y se recorta (como el del DRL con los datos reales),
-así que un banco de N nodos es exactamente el recorte del de 194 con las mismas semillas. De cada escenario se guarda además la
-suma y la suma de cuadrados del índice de los 194 hubs: con ellas el banco da la desviación del índice de la red completa
-(`BancoEscenarios.indice_std_194`), la que normaliza la feature de índice del agente.
+Un escenario es un bloque de 30 días de mercado simulado con los 194 hubs (analisis_mercado/codigo/escenarios_drl.py, ~2 s): cargas,
+cuantiles de precio, LTR, índice de mercado y día de la semana, más el día de salida del episodio. Lo único que se recorta al leer es
+el número de nodos; el índice se calcula entre los 194 y se recorta, como el del DRL con los datos reales.
 
-Días guardados: el banco de entrenamiento guarda los 30 días (cada episodio arranca en un día al azar). Los de validación y
-prueba guardan SOLO la ventana de config.MARKET_DIAS_EPISODIO días que lee cada episodio (los días dia0 … dia0 + D − 1 del
-escenario, con el dia0 recortado para que quepan; en el banco queda dia0 = 0): son exactamente los datos que se leerían del banco de
-30 días y ocupan D/30 del espacio. La desviación del índice de la red (`ind194_suma`, `ind194_suma2`) sale siempre de los 30 días.
+Días guardados: el banco de entrenamiento guarda los 30 días (cada episodio arranca en un día al azar). Los de validación y prueba
+guardan SOLO la ventana de config.MARKET_DIAS_EPISODIO días que lee cada episodio (los días dia0 … dia0 + D − 1 del escenario; en el
+banco queda dia0 = 0): son los datos que se leerían del banco de 30 días y ocupan D/30 del espacio. La desviación del índice de la red
+(`indice_std_194` en meta.json) sale siempre de los 30 días de cada escenario.
 
-Formato (una carpeta por banco, `banco_<régimen>_<período>_<N>nodos/` dentro de config.BANCOS_DIR): un .npy sin comprimir por arreglo
-(loads, cuant, ltr, indice, dow, dia0, semilla, ind194_suma, ind194_suma2), `hechos.npy` (1 = escenario terminado) y `meta.json`.
-Sin comprimir para leer con memmap solo la ventana de días que pide cada episodio. Es REANUDABLE (vuelve a llamar y sigue desde los
-escenarios sin terminar) y se puede repartir en varios procesos: cada uno escribe filas distintas.
+Formato: una carpeta `banco_<régimen>_<período>_194nodos/` dentro de config.BANCOS_DIR con un .npy sin comprimir por arreglo (loads,
+cuant, ltr, indice, dow, dia0, semilla; sin comprimir para leer con memmap solo la ventana que pide cada episodio) y `meta.json`.
 
-Semillas: entrenamiento 1…K; validación desde 100001; prueba desde 200001 (los mismos en los dos regímenes: se comparan por pares).
-La configuración "alterna" no tiene banco de entrenamiento: solo se evalúa con ella.
+Cómo se escribe: los workers solo simulan y devuelven el escenario; el proceso principal es el ÚNICO que escribe, en la carpeta
+`<banco>.tmp`. Cuando están los n escenarios escribe meta.json y renombra la carpeta: un banco existe completo o no existe. Si la
+generación se interrumpe se vuelve a lanzar: los bancos ya terminados no se tocan y el que quedó a medias se rehace (son minutos).
+
+Semillas: entrenamiento 1…K; validación desde 100001; prueba desde 200001 (las mismas en los dos regímenes: se comparan por pares).
 
 Solo lee analisis_mercado/ (no lo modifica). Va aparte de `banco()` de escenarios_drl.py porque este acumula todo en la RAM y guarda
-un .npz comprimido: a 194 nodos serían decenas de GB.
+un .npz comprimido: con los 194 hubs serían decenas de GB.
 """
 import argparse
 import json
@@ -38,83 +38,137 @@ import os
 import shutil
 import sys
 import time
+from contextlib import contextmanager
 
 import torch  # noqa: F401  (antes que pandas: en Windows, pandas primero rompe la carga de las DLL de torch)
 import numpy as np
 
 import config
-from mercado.fuente_generador import PERIODOS, REGIMENES, RAIZ, ruta_banco
+from mercado.fuente_generador import PERIODOS, RAIZ, RED_COMPLETA, REGIMENES, ruta_banco_unico
 from problem_data import orden_hubs
 
 SEMILLA0 = {"train": 1, "val": 100001, "test": 200001}
-DIAS = 30
-NODOS_RED = 194
-_CAMPOS = ("loads", "cuant", "ltr", "indice", "dow", "dia0", "semilla", "ind194_suma", "ind194_suma2")
+DIAS = 30                                # días que simula cada escenario
+GB_POR_PROCESO = 1.5                     # pico de memoria de un proceso al simular un escenario de 194 hubs (medido: 1,3 GB)
 MARGEN_DISCO = 1.02                      # se exige 2 % más de lo que ocupa el banco
+_BLAS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS", "NUMEXPR_MAX_THREADS")
 
 
-def ruta_directorio(regimen: str, periodo: str, num_nodos: int, carpeta=None) -> str:
-    """Carpeta del banco: la ruta .npz de `ruta_banco` sin la extensión."""
-    return ruta_banco(regimen, periodo, num_nodos, carpeta)[:-len(".npz")]
-
+# ── Tamaños ──────────────────────────────────────────────────────────────────────────────────────────────
 
 def dias_guardados(periodo: str) -> int:
     """Días de cada escenario que guarda el banco del período: todos en entrenamiento; solo la ventana de un episodio en val y test."""
     return DIAS if periodo == "train" else config.MARKET_DIAS_EPISODIO
 
 
-def _formas(N: int, n: int, dias: int = DIAS) -> dict:
-    """{arreglo: (forma, dtype)} del banco de n escenarios de N nodos y `dias` días guardados."""
+def escenarios_banco(periodo: str) -> int:
+    """Escenarios del banco de `periodo` (config.BANCO_ESCENARIOS)."""
+    return config.BANCO_ESCENARIOS[periodo]
+
+
+def _formas(n: int, dias: int) -> dict:
+    """{arreglo: (forma, dtype)} del banco de n escenarios con `dias` días guardados."""
+    N = RED_COMPLETA
     return {"loads": ((n, dias, N, N), np.int32), "cuant": ((n, dias, N, N, 6), np.float32), "ltr": ((n, dias, N), np.float64),
             "indice": ((n, dias, N), np.float64), "dow": ((n, dias), np.int64), "dia0": ((n,), np.int32),
-            "semilla": ((n,), np.int32), "ind194_suma": ((n,), np.float64), "ind194_suma2": ((n,), np.float64),
-            "hechos": ((n,), np.uint8)}
+            "semilla": ((n,), np.int32)}
 
 
-def bytes_banco(num_nodos: int, n: int, dias: int = DIAS) -> int:
-    """Bytes que ocupa en disco un banco de n escenarios, num_nodos nodos y `dias` días guardados (los arreglos más ~128 bytes de
-    cabecera cada uno)."""
-    return sum(math.prod(forma) * np.dtype(dt).itemsize + 128 for forma, dt in _formas(num_nodos, n, dias).values())
+def bytes_banco(n: int, dias: int) -> int:
+    """Bytes que ocupa en disco un banco de n escenarios con `dias` días guardados (los arreglos más ~128 bytes de cabecera cada uno)."""
+    return sum(math.prod(forma) * np.dtype(dt).itemsize + 128 for forma, dt in _formas(n, dias).values())
 
 
-def _meta(num_nodos, regimen, periodo, n, semilla0) -> dict:
-    return dict(version=2, nodos=[int(x) for x in orden_hubs()[:num_nodos]], regimen=regimen, periodo=periodo, n=int(n),
-                dias=dias_guardados(periodo), dias_simulados=DIAS, semilla0=int(semilla0), red_completa=NODOS_RED)
+def plan(regimenes=REGIMENES, periodos=PERIODOS) -> list:
+    """[(régimen, período, n escenarios, bytes)] de los bancos pedidos (la configuración alterna no tiene banco de entrenamiento)."""
+    return [(r, p, escenarios_banco(p), bytes_banco(escenarios_banco(p), dias_guardados(p)))
+            for r in regimenes for p in periodos if not (r == "alterna" and p == "train")]
 
 
-def _libre(carpeta: str) -> int:
-    ruta = os.path.abspath(carpeta)
-    while not os.path.exists(ruta):
-        ruta = os.path.dirname(ruta)
-    return shutil.disk_usage(ruta).free
+def ruta_directorio(regimen: str, periodo: str, carpeta=None) -> str:
+    """Carpeta del banco: la ruta .npz de `ruta_banco_unico` sin la extensión."""
+    return ruta_banco_unico(regimen, periodo, carpeta)[:-len(".npz")]
 
 
-# ── Escritura: cada proceso simula con los 194 hubs y escribe las filas de todos los bancos que comparten ese escenario ──
+def _meta(regimen: str, periodo: str, n: int, semilla0: int) -> dict:
+    return dict(version=3, nodos=[int(x) for x in orden_hubs()], regimen=regimen, periodo=periodo, n=int(n),
+                dias=dias_guardados(periodo), dias_simulados=DIAS, semilla0=int(semilla0), red_completa=RED_COMPLETA)
 
-GB_POR_PROCESO = 1.5        # pico de memoria de un proceso al simular un escenario de 194 hubs (medido: 1,3 GB)
-_G = {"fuentes": {}, "mm": {}}
 
+# ── Cuántos procesos ─────────────────────────────────────────────────────────────────────────────────────
 
-def _ram_libre():
-    """Bytes de RAM disponibles, o None si no se pueden saber."""
+def _leer(ruta: str):
     try:
-        import psutil
-        return psutil.virtual_memory().available
-    except ImportError:
-        pass
-    try:
-        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
-    except (ValueError, OSError, AttributeError):
+        with open(ruta) as f:
+            return f.read().strip()
+    except OSError:
         return None
 
 
+def nucleos_asignados() -> int:
+    """Núcleos de CPU que la máquina ASIGNÓ a este proceso, no los que se ven: en un contenedor `os.cpu_count()` da los del servidor
+    entero aunque la cuota (cgroup) sea mucho menor, y lanzar un proceso por núcleo visible los ahoga. Orden: SLURM, cuota del cgroup
+    (v2: cpu.max; v1: cfs_quota/cfs_period; redondeada hacia abajo), afinidad, `os.cpu_count()`. Es la misma regla de correr_gpu.sh."""
+    try:
+        return max(1, int(os.environ["SLURM_CPUS_PER_TASK"]))
+    except (KeyError, ValueError):
+        pass
+    v2 = (_leer("/sys/fs/cgroup/cpu.max") or "").split()
+    if len(v2) == 2 and v2[0] != "max" and v2[1].isdigit() and int(v2[1]) > 0:
+        return max(1, int(v2[0]) // int(v2[1]))
+    q, p = _leer("/sys/fs/cgroup/cpu/cpu.cfs_quota_us"), _leer("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
+    if q and p and int(q) > 0 and int(p) > 0:
+        return max(1, int(q) // int(p))
+    return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
+
+
+def ram_disponible():
+    """Bytes de RAM que se pueden usar: la libre de la máquina, limitada por el límite del cgroup si lo hay. None si no se sabe."""
+    try:
+        import psutil
+        libre = psutil.virtual_memory().available
+    except ImportError:
+        try:
+            libre = os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        except (ValueError, OSError, AttributeError):
+            libre = None
+    for limite, uso in (("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current"),
+                        ("/sys/fs/cgroup/memory/memory.limit_in_bytes", "/sys/fs/cgroup/memory/memory.usage_in_bytes")):
+        lim, usado = _leer(limite), _leer(uso)
+        if lim and usado and lim.isdigit() and usado.isdigit():
+            resto = int(lim) - int(usado)
+            libre = resto if libre is None else min(libre, resto)
+    return libre
+
+
 def procesos_por_defecto(trabajos: int) -> int:
-    """Núcleos de la máquina, limitados por la RAM libre (GB_POR_PROCESO cada proceso) y por el número de trabajos; al menos 1."""
-    n = os.cpu_count() or 1
-    libre = _ram_libre()
+    """Núcleos asignados, limitados por la RAM libre (GB_POR_PROCESO cada proceso) y por el número de trabajos; al menos 1."""
+    n = nucleos_asignados()
+    libre = ram_disponible()
     if libre is not None:
         n = min(n, int(libre // (GB_POR_PROCESO * 1e9)))
     return max(1, min(n, trabajos))
+
+
+@contextmanager
+def _un_hilo_por_proceso():
+    """Los workers (spawn) heredan el entorno al arrancar: con un hilo de BLAS por proceso, P procesos no abren P × hilos (el error
+    `pthread_create failed` de OpenBLAS). El entorno de este proceso vuelve a ser el de antes al salir."""
+    previo = {v: os.environ.get(v) for v in _BLAS}
+    os.environ.update({v: "1" for v in _BLAS})
+    try:
+        yield
+    finally:
+        for v, x in previo.items():
+            if x is None:
+                os.environ.pop(v, None)
+            else:
+                os.environ[v] = x
+
+
+# ── Simulación (en los workers) ──────────────────────────────────────────────────────────────────────────
+
+_G = {"fuentes": {}}
 
 
 def _fuente(regimen: str):
@@ -126,18 +180,10 @@ def _fuente(regimen: str):
     return _G["fuentes"][regimen]
 
 
-def _memmaps(ruta: str) -> dict:
-    """Los arreglos por escenario del banco, abiertos para escribir (una vez por proceso)."""
-    if ruta not in _G["mm"]:
-        _G["mm"][ruta] = {k: np.load(os.path.join(ruta, f"{k}.npy"), mmap_mode="r+")
-                          for k in _CAMPOS if k not in ("ind194_suma", "ind194_suma2")}
-    return _G["mm"][ruta]
-
-
-def _escribir(tarea) -> tuple:
-    """tarea = (régimen, i, semilla, días guardados, ((N, ruta), ...)): simula el escenario UNA vez y escribe su fila `i` recortada
-    a los N nodos de cada banco. Devuelve (tarea, suma, suma de cuadrados del índice de los 194 hubs)."""
-    regimen, i, s, dias, destinos = tarea
+def _simular(tarea) -> tuple:
+    """tarea = (banco, régimen, fila, semilla, días guardados). Simula el escenario con los 194 hubs y devuelve
+    (banco, fila, arreglos de los días guardados, suma y suma de cuadrados del índice de los 30 días)."""
+    k, regimen, i, s, dias = tarea
     e = _fuente(regimen).escenario(int(s))
     if (e["loads"] < 0).any() or (np.diff(e["cuant"], axis=-1) < 0).any():
         raise ValueError(f"escenario {s}: cargas negativas o cuantiles desordenados")
@@ -146,123 +192,110 @@ def _escribir(tarea) -> tuple:
     else:                                              # solo la ventana que lee el episodio: los mismos días que daría el banco de 30
         d0, dia0 = min(int(e["dia0"]), DIAS - dias), 0
     v = slice(d0, d0 + dias)
-    for N, ruta in destinos:
-        mm = _memmaps(ruta)
-        mm["loads"][i], mm["cuant"][i] = e["loads"][v, :N, :N], e["cuant"][v, :N, :N]
-        mm["ltr"][i], mm["indice"][i] = e["ltr"][v, :N], e["indice"][v, :N]
-        mm["dow"][i], mm["dia0"][i], mm["semilla"][i] = e["dow"][v], dia0, int(s)
-        for a in mm.values():
-            a.flush()
-    return tarea, float(e["indice"].sum()), float((e["indice"] ** 2).sum())
+    fila = dict(loads=e["loads"][v], cuant=e["cuant"][v], ltr=e["ltr"][v], indice=e["indice"][v], dow=e["dow"][v],
+                dia0=dia0, semilla=int(s))
+    return k, i, fila, float(e["indice"].sum()), float((e["indice"] ** 2).sum())
 
 
-def generar_lote(bancos, carpeta=None, procesos: int = None, limite_s: float = None, verbose: bool = True) -> int:
-    """Genera (o sigue generando) varios bancos de una vez. `bancos`: lista de (num_nodos, periodo, régimen, n[, semilla0]).
+# ── Escritura (solo el proceso principal) ────────────────────────────────────────────────────────────────
 
-    Cada escenario se simula UNA vez (cuesta unos 2 s con los 194 hubs, pese a que luego se recorte) y se escribe en todos los bancos
-    del mismo régimen y período que lo piden, sean de 20 o de 194 nodos: pedir varios tamaños cuesta lo de uno. Un solo grupo de
-    procesos atiende todos los bancos. Devuelve cuántos escenarios simuló en esta llamada (0 si todo estaba completo).
-    procesos: por defecto los núcleos, limitados por la RAM libre (`procesos_por_defecto`). `limite_s`: se detiene tras ese tiempo
-    (se vuelve a llamar). Un banco incompleto con otro número de escenarios que el pedido se rehace; completo no se toca."""
-    descr = {}
-    for b in bancos:
-        N, periodo, regimen, n = int(b[0]), b[1], b[2], int(b[3])
-        semilla0 = SEMILLA0[periodo] if len(b) < 5 or b[4] is None else int(b[4])
+def _libre(carpeta: str) -> int:
+    ruta = os.path.abspath(carpeta)
+    while not os.path.exists(ruta):
+        ruta = os.path.dirname(ruta)
+    return shutil.disk_usage(ruta).free
+
+
+def _sin_std(meta: dict) -> dict:
+    return {k: v for k, v in meta.items() if k != "indice_std_194"}
+
+
+def generar_bancos(pedidos, carpeta=None, procesos: int = None, verbose: bool = True) -> list:
+    """Genera los bancos de `pedidos` = [(régimen, período, n escenarios)] (n = None: los de config.BANCO_ESCENARIOS) con un solo grupo
+    de procesos. Un banco que ya existe (completo: la carpeta sin `.tmp`) no se toca; si es de otro régimen, período, n o semillas
+    es un error. Devuelve las rutas de los bancos generados en esta llamada ([] si estaban todos).
+    procesos: por defecto `procesos_por_defecto` (núcleos asignados, limitados por la RAM libre)."""
+    pendientes = []
+    for regimen, periodo, n in pedidos:
         if periodo not in PERIODOS or regimen not in REGIMENES:
             raise ValueError(f"período {periodo!r} o régimen {regimen!r} desconocido")
         if regimen == "alterna" and periodo == "train":
             raise ValueError("la configuración alterna es solo para evaluar (val, test): no tiene banco de entrenamiento")
-        ruta = ruta_directorio(regimen, periodo, N, carpeta)
-        meta = _meta(N, regimen, periodo, n, semilla0)
-        ya = os.path.exists(os.path.join(ruta, "meta.json"))
-        if ya:
+        n = escenarios_banco(periodo) if n is None else int(n)
+        ruta, meta = ruta_directorio(regimen, periodo, carpeta), _meta(regimen, periodo, n, SEMILLA0[periodo])
+        if os.path.isdir(ruta):
             previa = json.load(open(os.path.join(ruta, "meta.json")))
-            if previa != meta:
-                sin_n = lambda m: {k: v for k, v in m.items() if k != "n"}
-                if sin_n(previa) == sin_n(meta) and not np.load(os.path.join(ruta, "hechos.npy")).all():
-                    if verbose:
-                        print(f"  {os.path.basename(ruta)}: incompleto y de {previa['n']} escenarios (se piden {n}): se rehace", flush=True)
-                    shutil.rmtree(ruta)
-                    ya = False
-                else:
-                    raise ValueError(f"{ruta} es de otro banco (nodos, régimen, período, n o semillas distintos): {previa} contra {meta}")
-        hechos = np.load(os.path.join(ruta, "hechos.npy")) if ya else np.zeros(n, dtype=np.uint8)
-        descr[ruta] = dict(N=N, periodo=periodo, regimen=regimen, n=n, semilla0=semilla0, meta=meta, ya=ya,
-                           pendientes=[i for i in range(n) if not hechos[i]])
-    descr = {r: d for r, d in descr.items() if d["pendientes"]}
-    if not descr:
-        return 0
+            if _sin_std(previa) != meta:
+                raise ValueError(f"{ruta} es de otro banco (régimen, período, n o semillas distintos): {_sin_std(previa)} contra {meta}. "
+                                 f"Bórralo para generarlo de nuevo")
+            continue
+        pendientes.append((regimen, periodo, n, ruta, meta))
+    if not pendientes:
+        return []
 
-    necesario = sum(bytes_banco(d["N"], d["n"], d["meta"]["dias"]) for d in descr.values() if not d["ya"])
+    necesario = sum(bytes_banco(n, meta["dias"]) for _, _, n, _, meta in pendientes)
     libre = _libre(carpeta if carpeta is not None else config.BANCOS_DIR)
     if libre < MARGEN_DISCO * necesario:
         raise ValueError(f"no hay disco: los bancos necesitan {necesario / 1e9:.2f} GB y quedan {libre / 1e9:.2f} GB")
-    for ruta, d in descr.items():
-        if not d["ya"]:
-            os.makedirs(ruta, exist_ok=True)
-            for k, (forma, dt) in _formas(d["N"], d["n"], d["meta"]["dias"]).items():
-                np.lib.format.open_memmap(os.path.join(ruta, f"{k}.npy"), mode="w+", dtype=dt, shape=forma).flush()
-            json.dump(d["meta"], open(os.path.join(ruta, "meta.json"), "w"))
 
-    # Un trabajo por (régimen, período, escenario): lo escriben todos los tamaños que lo piden.
-    grupos = {}
-    for ruta, d in descr.items():
-        for i in d["pendientes"]:
-            grupos.setdefault((d["regimen"], d["periodo"], i, d["semilla0"] + i), []).append((d["N"], ruta))
-    tareas = [(reg, i, s, dias_guardados(per), tuple(dest)) for (reg, per, i, s), dest in sorted(grupos.items())]
+    bancos, tareas = [], []
+    for k, (regimen, periodo, n, ruta, meta) in enumerate(pendientes):
+        tmp = ruta + ".tmp"
+        shutil.rmtree(tmp, ignore_errors=True)                    # lo que dejó una generación interrumpida
+        os.makedirs(tmp)
+        mm = {c: np.lib.format.open_memmap(os.path.join(tmp, f"{c}.npy"), mode="w+", dtype=dt, shape=forma)
+              for c, (forma, dt) in _formas(n, meta["dias"]).items()}
+        bancos.append(dict(tmp=tmp, ruta=ruta, meta=meta, mm=mm, n=n, hechos=0, s1=0.0, s2=0.0))
+        tareas += [(k, regimen, i, meta["semilla0"] + i, meta["dias"]) for i in range(n)]
     procesos = procesos_por_defecto(len(tareas)) if procesos is None else max(1, min(int(procesos), len(tareas)))
     if verbose:
-        print(f"  {len(descr)} banco(s), {len(tareas)} escenarios por simular (~2 s cada uno), {procesos} proceso(s)", flush=True)
+        print(f"  {len(bancos)} banco(s), {len(tareas)} escenarios por simular (~2 s cada uno), {procesos} proceso(s)", flush=True)
 
-    abiertos = {}                                      # ruta → (suma, suma de cuadrados, hechos), en el proceso principal
-    t0, hechos_ahora = time.time(), 0
+    t0, hechos = time.time(), 0
+    terminados = []
 
-    def terminado(resultado):
-        nonlocal hechos_ahora
-        (_, i, _, _, destinos), a, b = resultado
-        for _, ruta in destinos:
-            if ruta not in abiertos:
-                abiertos[ruta] = tuple(np.load(os.path.join(ruta, f"{k}.npy"), mmap_mode="r+") for k in ("ind194_suma", "ind194_suma2", "hechos"))
-            s1, s2, estado = abiertos[ruta]
-            s1[i], s2[i] = a, b
-            s1.flush(), s2.flush()
-            estado[i] = 1                              # se marca DESPUÉS de escribir la fila: una caída no deja filas a medias
-            estado.flush()
-        hechos_ahora += 1
-        if verbose and (hechos_ahora % 25 == 0 or hechos_ahora == len(tareas)):
-            print(f"  {hechos_ahora}/{len(tareas)} escenarios en {time.time() - t0:.0f} s", flush=True)
+    def terminado(r):
+        nonlocal hechos
+        k, i, fila, a, b = r
+        B = bancos[k]
+        for c, v in fila.items():
+            B["mm"][c][i] = v
+        B["s1"], B["s2"], B["hechos"] = B["s1"] + a, B["s2"] + b, B["hechos"] + 1
+        if B["hechos"] == B["n"]:
+            terminados.append(_cerrar(B))
+            if verbose:
+                print(f"  banco listo: {os.path.basename(B['ruta'])}", flush=True)
+        hechos += 1
+        if verbose and (hechos % 25 == 0 or hechos == len(tareas)):
+            print(f"  {hechos}/{len(tareas)} escenarios en {time.time() - t0:.0f} s", flush=True)
 
     if procesos <= 1:
         for t in tareas:
-            if limite_s is not None and time.time() - t0 > limite_s:
-                break
-            terminado(_escribir(t))
+            terminado(_simular(t))
     else:
-        with mp.get_context("spawn").Pool(procesos) as pool:
-            for r in pool.imap_unordered(_escribir, tareas):
+        with _un_hilo_por_proceso(), mp.get_context("spawn").Pool(procesos) as pool:
+            for r in pool.imap_unordered(_simular, tareas):
                 terminado(r)
-                if limite_s is not None and time.time() - t0 > limite_s:
-                    pool.terminate()
-                    break
-    return hechos_ahora
+    return terminados
 
 
-def generar(num_nodos: int, periodo: str, regimen: str, n: int, carpeta=None, procesos: int = 1, semilla0: int = None,
-            limite_s: float = None, verbose: bool = True) -> int:
-    """Genera (o sigue generando) un banco: `generar_lote` con uno solo."""
-    return generar_lote([(num_nodos, periodo, regimen, n, semilla0)], carpeta, procesos, limite_s, verbose)
+def _cerrar(B: dict) -> str:
+    """Un banco con todos sus escenarios: se vuelca a disco, se escribe meta.json (con la desviación del índice de la red completa) y
+    la carpeta pasa de `.tmp` a su nombre definitivo."""
+    while B["mm"]:                                     # vuelca cada memmap y lo suelta antes de renombrar la carpeta (Windows)
+        B["mm"].popitem()[1].flush()
+    cuenta = B["n"] * DIAS * RED_COMPLETA
+    media = B["s1"] / cuenta
+    meta = dict(B["meta"], indice_std_194=float(math.sqrt(max(B["s2"] / cuenta - media ** 2, 0.0))))
+    with open(os.path.join(B["tmp"], "meta.json"), "w") as f:
+        json.dump(meta, f)
+    os.replace(B["tmp"], B["ruta"])
+    return B["ruta"]
 
 
-def escenarios_banco(num_nodos: int, periodo: str) -> int:
-    """Escenarios por defecto del banco de `periodo` para num_nodos nodos (los de config)."""
-    return {"train": config.get_train_scenarios, "val": config.get_val_worlds, "test": config.get_test_worlds}[periodo](num_nodos)
-
-
-def plan(num_nodos: int, regimenes=REGIMENES, periodos=PERIODOS) -> list:
-    """[(régimen, período, n escenarios, bytes)] de los bancos de este tamaño de red."""
-    n = {p: escenarios_banco(num_nodos, p) for p in PERIODOS}
-    return [(r, p, n[p], bytes_banco(num_nodos, n[p], dias_guardados(p))) for r in regimenes for p in periodos
-            if not (r == "alterna" and p == "train")]
+def generar(regimen: str, periodo: str, n: int = None, carpeta=None, procesos: int = 1, verbose: bool = True) -> list:
+    """Genera un banco: `generar_bancos` con uno solo."""
+    return generar_bancos([(regimen, periodo, n)], carpeta, procesos, verbose)
 
 
 def _lista(valor: str, todos: tuple, nombre: str) -> tuple:
@@ -275,27 +308,25 @@ def _lista(valor: str, todos: tuple, nombre: str) -> tuple:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--nodos", required=True, help="número de nodos del DRL (los primeros de problem_data.orden_hubs()); varios "
-                    "separados por coma (20,50,100): cada escenario se simula una vez para todos los tamaños")
+    ap.add_argument("--regimen", default="entrenamiento", help="entrenamiento, alterna o ambos (alterna no tiene train)")
     ap.add_argument("--periodo", default="todos", help="train, val, test (separados por coma) o todos")
-    ap.add_argument("--regimen", default="ambos", help="entrenamiento, alterna o ambos (alterna no tiene train)")
-    ap.add_argument("--n", type=int, default=None, help="escenarios (por defecto, los de config.get_*_worlds / get_train_scenarios)")
-    ap.add_argument("--procesos", type=int, default=None, help="por defecto los núcleos, limitados por la RAM libre (~1,5 GB cada uno)")
+    ap.add_argument("--n", type=int, default=None, help="escenarios por banco (por defecto, los de config.BANCO_ESCENARIOS)")
+    ap.add_argument("--procesos", type=int, default=None, help="por defecto los núcleos asignados, limitados por la RAM libre (~1,5 GB cada uno)")
     ap.add_argument("--carpeta", default=None, help="por defecto, config.BANCOS_DIR")
     ap.add_argument("--plan", action="store_true", help="solo muestra los tamaños en disco")
     a = ap.parse_args(argv)
     regimenes, periodos = _lista(a.regimen, REGIMENES, "--regimen"), _lista(a.periodo, PERIODOS, "--periodo")
-    tamanos = [int(x) for x in a.nodos.split(",")]
-    lote, total = [], 0
-    for N in tamanos:
-        for r, p, n, b in plan(N, regimenes, periodos):
-            print(f"  {N:4d} nodos  {r:13s} {p:5s} {a.n or n:5d} escenarios  {b / 1e9:7.2f} GB")
-            lote.append((N, p, r, a.n or n))
-            total += b
+    pedidos, total = [], 0
+    for r, p, n, b in plan(regimenes, periodos):
+        n = a.n or n
+        b = bytes_banco(n, dias_guardados(p))
+        print(f"  {r:13s} {p:5s} {n:5d} escenarios  {b / 1e9:7.2f} GB")
+        pedidos.append((r, p, n))
+        total += b
     print(f"  total {total / 1e9:.2f} GB")
     if a.plan:
         return
-    print(f"{generar_lote(lote, carpeta=a.carpeta, procesos=a.procesos)} escenarios simulados")
+    print(f"{len(generar_bancos(pedidos, carpeta=a.carpeta, procesos=a.procesos))} banco(s) generados")
 
 
 if __name__ == "__main__":

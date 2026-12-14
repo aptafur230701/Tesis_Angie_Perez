@@ -20,7 +20,7 @@
 #   NODOS=20,50,100 SOLO_BASELINES=1 nohup bash correr_gpu.sh > /dev/null 2>&1 &                 # la que evaluará
 #   NODOS=20,50,100 PRECIO=mediana,miope,aprendido EVAL_ONLY=1 bash correr_gpu.sh                # en la de baselines
 #
-# Mercado: por defecto el generador (FUENTE_MERCADO=generador; hacen falta los bancos de cada tamaño en bancos/). Para los días
+# Mercado: por defecto el generador (FUENTE_MERCADO=generador; hace falta el banco de 194 nodos en bancos/, que sirve a todos los tamaños; main.py lo genera solo). Para los días
 # reales: FUENTE_MERCADO=datos bash correr_gpu.sh
 #
 # La corrida la definen main.py y config.py: esto solo fija el entorno del proceso.

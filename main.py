@@ -27,8 +27,8 @@ Uso
 Mercado de los episodios (config.py): FUENTE_MERCADO=generador (por defecto: bancos de escenarios, ver mercado/generar_banco.py)
 o datos (días reales); REGIMEN_MERCADO (entrenamiento, o alterna solo para evaluar) y TABLAS_MERCADO. Con el generador se
 entrena con el régimen de entrenamiento y después se comparan los regímenes con `python comparar_regimenes.py`. La corrida
-imprime la fuente al inicio del log, y los bancos de cada tamaño tienen que existir antes de empezar (se comprueba antes de
-borrar nada).
+imprime la fuente al inicio del log, y el banco de escenarios (uno solo, de 194 nodos, que sirve a todos los tamaños) tiene que
+existir antes de empezar: si falta se genera, y se comprueba antes de borrar nada.
 
 Ablación de la decisión de precio (--precio, o la variable de entorno PRECIO)
 ----------------------------------------------------------------------------
@@ -791,8 +791,9 @@ def main():
     # ──────────────────────────────────────────────────────────────────────────
 
     # Antes de borrar o calcular nada: con FUENTE_MERCADO=generador (o TABLAS_MERCADO=generador) están los bancos que se van a leer.
-    # Los que faltan se generan (los incompletos se terminan), todos los tamaños de NODE_SIZES en una pasada. Por defecto usa los núcleos
-    # que la RAM libre permite (~1,5 GB cada uno); BANCOS_PROCESOS=N fija el número y GENERAR_BANCOS=0 desactiva la generación (falla si falta alguno).
+    # Los que faltan se generan (un solo banco de 194 nodos por régimen y período, que sirve a todos los tamaños de NODE_SIZES). Por defecto
+    # usa los núcleos que la máquina asignó, limitados por la RAM libre (~1,5 GB cada uno); BANCOS_PROCESOS=N fija el número y
+    # GENERAR_BANCOS=0 desactiva la generación (falla si falta alguno).
     verificar_bancos(NODE_SIZES, entrenar=not EVAL_ONLY and os.environ.get("SOLO_BASELINES", "0") != "1",
                      generar=os.environ.get("GENERAR_BANCOS", "1") != "0",
                      procesos=int(os.environ["BANCOS_PROCESOS"]) if os.environ.get("BANCOS_PROCESOS") else None)

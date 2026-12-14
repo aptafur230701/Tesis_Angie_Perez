@@ -353,7 +353,8 @@ MARKET_M_EVAL_WORLDS = 1000 if EN_GPU else 100   # M: nº de escenarios de evalu
 # "datos": los episodios salen del proceso ajustado a los días reales (market_process.episodios). Solo con FUENTE_MERCADO=datos.
 # REGIMEN_MERCADO (solo con "generador"): "entrenamiento" es el mercado en el que se entrena y se evalúa en condiciones
 # normales; "alterna" es el tipo septiembre-octubre y SOLO sirve para evaluar una política ya entrenada.
-# Los bancos están en BANCOS_DIR (relativo a la raíz del proyecto): carpetas banco_<regimen>_<train|val|test>_<N>nodos/.
+# Los bancos están en BANCOS_DIR (relativo a la raíz del proyecto): carpetas banco_<regimen>_<train|val|test>_194nodos/ (una por
+# régimen y período, con la red completa; cada tamaño lee de ellas sus primeros N nodos).
 FUENTE_MERCADO  = os.environ.get("FUENTE_MERCADO", "generador")            # "generador" | "datos"
 REGIMEN_MERCADO = os.environ.get("REGIMEN_MERCADO", "entrenamiento")       # "entrenamiento" | "alterna"
 BANCOS_DIR      = os.environ.get("BANCOS_DIR", "bancos")
@@ -375,24 +376,33 @@ MARKET_SEED_VAL = 777002
 VAL_CHECKS      = 60      # nº aproximado de chequeos de validación por entrenamiento
 
 
-def get_val_worlds(num_nodes: int) -> int:
-    """Escenarios de validación: 100 hasta 35 nodos, 150 desde 50 (≈ 3 escenarios por nodo de inicio a 50 nodos)."""
-    return 100 if num_nodes < 50 else 150
+# Bancos de escenarios de la fuente "generador" (mercado/generar_banco.py). Hay UN banco por régimen y período, siempre con los 194
+# hubs; cada tamaño de red (20, 50, ...) lee de él los primeros N nodos, así que no depende del tamaño. Cada escenario ocupa 31,7 MB
+# en entrenamiento (30 días) y 6,3 MB en validación y prueba (solo la ventana de 6 días de un episodio): 500 + 300 + 1000 escenarios
+# son ~24 GB. Semillas: entrenamiento 1..K, validación desde 100001, prueba desde 200001 (las mismas en los dos regímenes).
+#  · entrenamiento: cada episodio sortea un escenario del banco y un día de salida; con K = 500, a 20 nodos cada (escenario, día,
+#    nodo de salida) se repite ~5 veces y a 194 nodos ~1,4 (episodios totales de get_n_updates).
+#  · validación: un escenario por episodio, sin repetir. 300 para que el ruido del margen medio no mande sobre las diferencias entre
+#    checkpoints (60 chequeos por entrenamiento).
+#  · prueba: un escenario por episodio, sin repetir. 1000 porque es lo que se reporta: con 250 el IC 95 % de DRL − B3 mide ±117 USD,
+#    con 1000 ±58. Se puede evaluar con los primeros M (MARKET_M_EVAL_WORLDS): las semillas son anidadas.
+BANCO_ESCENARIOS = {"train": 500, "val": 300, "test": 1000}
+BANCO_RAM_GB = float(os.environ.get("BANCO_RAM_GB", 4))   # si loads y cuant recortados a N nodos caben en estos GB, se leen a la RAM
 
 
-# Tamaños de los bancos de escenarios de la fuente "generador" (mercado/generar_banco.py), por número de nodos. Cada banco guarda
-# 31,7 MB por escenario a 194 nodos (0,35 MB a 20): el disco manda. Entrenamiento: semillas 1..K, y cada escenario se repite E/K veces (E =
-# episodios totales); cada (escenario, ventana, nodo de salida) se repite 0,7–2,8 veces. Validación y prueba: un escenario por episodio,
-# sin repetir (semillas desde 100001 y 200001), los mismos en los dos regímenes.
-def get_train_scenarios(num_nodes: int) -> int:
-    """K: escenarios del banco de entrenamiento (semillas 1..K)."""
-    return 500 if num_nodes <= 100 else 400 if num_nodes <= 150 else 300
+def get_train_scenarios(num_nodes: int = None) -> int:
+    """K: escenarios del banco de entrenamiento (semillas 1..K); no depende del tamaño de la red."""
+    return BANCO_ESCENARIOS["train"]
 
 
-def get_test_worlds(num_nodes: int) -> int:
-    """Escenarios del banco de prueba con la fuente "generador" (con "datos" son MARKET_M_EVAL_WORLDS): 250 hasta 100 nodos y 150 desde
-    150, para que el banco quepa en disco. No depende de la máquina: una máquina sin GPU evalúa solo los primeros MARKET_M_EVAL_WORLDS."""
-    return 250 if num_nodes <= 100 else 150
+def get_val_worlds(num_nodes: int = None) -> int:
+    """Escenarios de validación (semillas desde 100001); no dependen del tamaño de la red."""
+    return BANCO_ESCENARIOS["val"]
+
+
+def get_test_worlds(num_nodes: int = None) -> int:
+    """Escenarios del banco de prueba con la fuente "generador" (con "datos" son MARKET_M_EVAL_WORLDS; semillas desde 200001)."""
+    return BANCO_ESCENARIOS["test"]
 
 
 # ── Baselines ─────────────────────────────────────────────────
