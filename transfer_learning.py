@@ -3,7 +3,7 @@ transfer_learning.py
 ====================
 Transfer learning estandarizado para la cadena de escalado:
 
-    20 → 50 → 100 → 150 → 194 nodos   (cada tamaño parte del anterior; FUENTE_TRANSFER permite saltarse uno)
+    20 → 50 → 100 → 150 → 194 nodos   (cada tamaño parte del anterior; la variable FUENTE_<N> permite saltarse uno)
 
 Por qué el transfer es siempre 100% en este modelo
 ---------------------------------------------------
@@ -40,20 +40,13 @@ from config import DEVICE, CRITIC_N_LAYERS
 
 NODE_SEQUENCE = [20, 50, 100, 150, 194]
 
-# Fuente del transfer fuera de la cadena: {tamaño destino: tamaño fuente}. Sin entrada, la fuente es el tamaño anterior
-# de NODE_SEQUENCE.
-FUENTE_TRANSFER = {}
-
-
 def tamano_fuente(target_num_nodes: int) -> int | None:
     """Tamaño cuyo checkpoint inicializa `target_num_nodes`: la variable de entorno FUENTE_<N> si está (p. ej.
-    FUENTE_150=50 para entrenar 100 y 150 a la vez en dos GPUs), si no FUENTE_TRANSFER, si no el anterior en
+    FUENTE_150=50 para entrenar 100 y 150 a la vez en dos GPUs), si no el anterior en
     NODE_SEQUENCE; None para el primero de la cadena."""
     env = os.environ.get(f"FUENTE_{target_num_nodes}", "").strip()
     if env:
         return int(env)
-    if target_num_nodes in FUENTE_TRANSFER:
-        return FUENTE_TRANSFER[target_num_nodes]
     idx = NODE_SEQUENCE.index(target_num_nodes)
     return NODE_SEQUENCE[idx - 1] if idx > 0 else None
 
@@ -227,7 +220,7 @@ def load_checkpoint_compatible(
 
 def get_source_checkpoint(base_dir: str, target_num_nodes: int, de_esta_corrida: bool = False) -> str | None:
     """Dado target_num_nodes, devuelve la ruta al checkpoint de su tamaño fuente (tamano_fuente: el anterior en
-    NODE_SEQUENCE salvo lo que diga FUENTE_TRANSFER), o None si target es el primero (20 nodos).
+    NODE_SEQUENCE salvo la variable FUENTE_<N>), o None si target es el primero (20 nodos).
 
     Una sola carpeta, sin respaldo (qué fuente se usa no debe depender de qué archivos haya sueltos):
       · de_esta_corrida=True (el tamaño anterior se entrenó en esta misma corrida, o es un brazo de la ablación): base_dir.
@@ -333,52 +326,3 @@ def build_agent_for_training(
     agent  = AMRoutingAgent(num_nodes, d_h, n_heads, n_layers, d_ff, device=DEVICE)
     critic = CriticHead(d_h, n_heads, CRITIC_N_LAYERS, d_ff).to(DEVICE)
     return agent, critic
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Verificación de la cadena completa (standalone)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def verify_chain(base_dir: str):
-    """
-    Verifica qué checkpoints existen y cuáles transfers son posibles
-    en la cadena completa NODE_SEQUENCE.
-    """
-    print("\n" + "=" * 55)
-    print("  Transfer Learning — Estado de la cadena")
-    print(f"  Secuencia: {' → '.join(str(n) for n in NODE_SEQUENCE)}")
-    print("=" * 55)
-
-    for i, n in enumerate(NODE_SEQUENCE):
-        # Buscar checkpoint de este tamaño
-        candidates = [
-            os.path.join(base_dir, "results", f"{n}nodes", f"am_checkpoint_{n}nodes.pt"),
-            os.path.join(base_dir, f"am_checkpoint_{n}nodes.pt"),
-        ]
-        exists = next((p for p in candidates if os.path.exists(p)), None)
-
-        prev = tamano_fuente(n)
-        origen = "base" if prev is None else f"← {prev} nodos"
-
-        estado = f"✓  {exists}" if exists else "✗  (no entrenado aún)"
-        print(f"  {n:>3} nodos  [{origen:>12}]  {estado}")
-
-    print("=" * 55 + "\n")
-
-
-def main():
-    cwd = os.path.dirname(os.path.abspath(__file__))
-    verify_chain(cwd)
-
-    # Demo: simular transfer de 10 → 20 si existe el checkpoint
-    try:
-        source = get_source_checkpoint(cwd, target_num_nodes=20)
-        agent, critic = transfer_checkpoint(source, target_num_nodes=20, verbose=True)
-        total_params = sum(p.numel() for p in agent.parameters())
-        print(f"  Parámetros transferidos al agente de 20 nodos: {total_params:,}")
-    except FileNotFoundError as e:
-        print(f"  Demo omitida: {e}")
-
-
-if __name__ == "__main__":
-    main()

@@ -1,0 +1,19 @@
+región,periodo,hubs,índice medio,desv. est. entre hubs,"hubs con índice > 0,2 (salen más)","hubs con índice < −0,2 (llegan más)"
+Northeast,entrenamiento,15,-0.06372,0.2337,2,4
+Northeast,validacion,15,0.0319,0.2458,4,4
+Northeast,prueba,15,0.008645,0.1996,3,2
+Southeast,entrenamiento,58,-0.00415,0.2492,11,12
+Southeast,validacion,58,-0.1459,0.2389,3,21
+Southeast,prueba,58,-0.1218,0.2243,3,19
+Midwest,entrenamiento,60,0.1224,0.2563,20,7
+Midwest,validacion,60,0.1948,0.2417,25,2
+Midwest,prueba,60,0.2271,0.2301,32,3
+Southwest,entrenamiento,23,-0.1898,0.3176,3,11
+Southwest,validacion,23,-0.4989,0.2985,1,20
+Southwest,prueba,23,-0.2939,0.3693,3,16
+West,entrenamiento,38,-0.06768,0.4516,12,17
+West,validacion,38,0.05503,0.4577,16,13
+West,prueba,38,0.006078,0.3754,14,15
+Todos,entrenamiento,194,-0.004066,0.3211,48,51
+Todos,validacion,194,-0.0293,0.3703,49,60
+Todos,prueba,194,0.0008464,0.3276,55,55

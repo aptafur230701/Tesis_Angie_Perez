@@ -1,0 +1,4 @@
+comparación,Spearman,Pearson
+entrenamiento frente a validacion,0.804,0.8261
+entrenamiento frente a prueba,0.7857,0.8107
+validacion frente a prueba,0.8816,0.8902

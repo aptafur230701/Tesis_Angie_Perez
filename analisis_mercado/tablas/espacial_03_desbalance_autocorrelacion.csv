@@ -1,0 +1,10 @@
+periodo,rezago,acf,ic_inf,ic_sup
+entrenamiento,1,0.7106,0.6551,0.7426
+entrenamiento,2,0.5187,0.4202,0.5672
+entrenamiento,3,0.4123,0.3016,0.4645
+validacion,1,0.4425,0.3931,0.5119
+validacion,2,0.1248,-0.01149,0.1853
+validacion,3,-0.06832,-0.1835,-0.01485
+prueba,1,0.5174,0.4643,0.542
+prueba,2,0.2356,0.1424,0.2743
+prueba,3,0.1372,-0.01925,0.1857

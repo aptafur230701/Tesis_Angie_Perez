@@ -1,0 +1,4 @@
+periodo,pareja-días,parejas,|log(q_ij / q_ji)| medio (%),desv. est. de log(q_ij / q_ji),% de pareja-días con diferencia > 10 %,"% de pareja-días con una dirección más de 1,8 veces la otra",% de la varianza que explica la pareja,correlación del promedio de la pareja con el de entrenamiento
+entrenamiento,739878,16046,32.84,0.4039,79.7,16.76,76.41,
+validacion,277769,14867,40.04,0.4795,85.11,25.69,94.12,0.7435
+prueba,291974,15166,39.3,0.4682,85.3,23.57,92.87,0.7056

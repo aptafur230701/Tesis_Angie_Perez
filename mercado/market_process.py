@@ -19,8 +19,8 @@ sale del nodo:
      varianza de la suma de sus binomiales negativas.
 
 El índice de mercado por nodo (lento/rápido/ρ/f, usado por `routing_env.market_index`) no
-se simula: como los episodios recorren siempre días reales, el índice de cualquier día es el observado
-(`tensores()["indice"]`, `indice_historico`).
+se simula con los días reales: el índice de cualquier día es el observado (`tensores()["indice"]`, `indice_historico`).
+Con la fuente "generador" viene en el escenario del banco.
 
 El proceso NO depende de las acciones del agente. Modos de uso:
 
@@ -51,7 +51,7 @@ import numpy as np
 import torch
 
 from config import (
-    TRAIN_START, TRAIN_DAYS, U_NIVELES, COTIZACIONES_MAX_POR_NODO, periodos, validar_aceptacion,
+    TRAIN_START, TRAIN_DAYS, U_NIVELES, UBDP_VARIANTES_PRECIO, periodos, validar_aceptacion,
     ACEPTACION_A0, ACEPTACION_B, ACEPTACION_GAMMA, ACEPTACION_A_MIN, ACEPTACION_A_MAX,
 )
 from mercado.fit_market_process import (
@@ -62,7 +62,7 @@ from pricing import (
     interp_cuantiles as _interp_cuantiles,      # alias: validate_market_process lo importa con este nombre
     ubicacion_aceptacion, indice_nivel, lane_cost_row, precios_niveles, formas_remuestreo, interp_cuantiles_t, PCT_CUANTILES,
 )
-from problem_data import cargar_dias_mercado
+from problem_data import cargar_dias_mercado, lane_reward
 
 _CLAVES_AJUSTE = ("f_w", "grupo_lane", "cortes_grupo", "r", "media_lane",
                   "rho", "indice_std", "frac_var_lento", "train_days", "train_start")
@@ -144,6 +144,12 @@ class Escenarios:
       dia_max                     último día absoluto con datos: los días de llegada se recortan ahí
       ltr   (B, D, N) f64         LTR* del hub: el real del día escalado por las cargas sorteadas del hub
       cuant (B, D, N, N, 6) f32   cuantiles de precio del escenario, remuestreados según las n* cargas (reales si n* = 0)
+
+    Solo con la fuente "generador" (mercado/fuente_generador.py; con "datos" quedan en None y esas dos cosas se leen de las
+    tablas por día de `MarketProcess.tensores`). Entonces el escenario trae el mercado entero de su ventana de D días y
+    los días son los de la ventana: dia0 = 0 y dia_max = D − 1.
+      indice (B, D, N) f64        índice de mercado de cada nodo en cada día de la ventana
+      dow    (B, D) int64         día de la semana (lunes = 0) de cada día de la ventana
     """
     loads: torch.Tensor
     clave: torch.Tensor
@@ -151,6 +157,8 @@ class Escenarios:
     dia_max: int
     ltr: torch.Tensor
     cuant: torch.Tensor
+    indice: torch.Tensor = None
+    dow: torch.Tensor = None
 
     @property
     def B(self) -> int:
@@ -159,8 +167,9 @@ class Escenarios:
     def tomar(self, idx) -> "Escenarios":
         """Subconjunto (o repetición) de episodios: idx es un tensor/array de índices."""
         idx = torch.as_tensor(idx, dtype=torch.long, device=self.loads.device)
+        extra = {c: getattr(self, c)[idx] for c in ("indice", "dow") if getattr(self, c) is not None}
         return replace(self, loads=self.loads[idx], clave=self.clave[idx], dia0=self.dia0[idx], ltr=self.ltr[idx],
-                       cuant=self.cuant[idx])
+                       cuant=self.cuant[idx], **extra)
 
     def uniforme_competidor(self, e, paso, origen, destino, carga) -> torch.Tensor:
         """f64 en [0, 1): el uniforme U del competidor de la carga número `carga` de la lane origen→destino en el paso
@@ -210,12 +219,14 @@ class MarketProcess:
             self.media_lane = media_lane_full[:n, :n]
             self.universo_indice = universo_indice_full[:n, :n]
             self.rho = float(z["rho"])
-            self.indice_std = float(z["indice_std"])
+            self._indice_std_datos = float(z["indice_std"])
             self.frac_var_lento = float(z["frac_var_lento"])
             self.fecha_inicio = str(z["fecha_inicio"])
             self._params_blob = {k: np.ascontiguousarray(z[k]) for k in _CLAVES_AJUSTE}
 
         self.num_nodes = n
+        self.fuente = None          # None = "datos"; con la fuente "generador", ver mercado/fuente_generador.adjuntar_fuente
+        self.fuente_tablas = None   # None = las tablas salen de los días reales; si no, de los días de referencia del generador
         n_grupos = len(self.r)
         self._grupo_lane = grupo_lane                                     # (N, N) int, -1 en la diagonal
         self._r_lane = self.r[np.clip(grupo_lane, 0, n_grupos - 1)]       # (N, N)
@@ -308,6 +319,11 @@ class MarketProcess:
             h.update(x.tobytes())
         h.update(repr((self.num_nodes, self.num_dias_total, self.fecha_inicio, tuple(U_NIVELES), self.creencia,
                        ACEPTACION_A_MIN, ACEPTACION_A_MAX, self.ltr_ref, "precios-dirichlet")).encode())
+        if self.fuente is not None:            # otra fuente de escenarios: otro caché (con "datos" la huella no cambia)
+            from mercado.fuente_generador import firma_fuente
+            h.update(repr(firma_fuente(self)).encode())
+        if self.fuente_tablas is not None:     # otras tablas de lo que se sabe del mercado: otras tablas de B2 y B3
+            h.update(repr(self.tablas.firma).encode())
         if con_mundo:
             h.update(repr(self._mundo).encode())
         return h.hexdigest()
@@ -402,13 +418,67 @@ class MarketProcess:
         (con la creencia fija, no cambia con el mundo)."""
         return ubicacion_aceptacion(ltr, self.ltr_ref, self.creencia[0], self.creencia[2])
 
+    # ── Tablas del agente y las líneas base: días reales de entrenamiento o días de referencia del generador ──
+    # Con `fuente_tablas` (mercado/tablas_generador.py) los "días de entrenamiento" de las funciones de abajo son los días de
+    # referencia del banco de entrenamiento del generador: `dias_train_por_dow` devuelve sus índices y `cargas_dias`, `cuantiles_dia`,
+    # `ltr_muestras`, `media_cargas`, `sortear_cargas`, `sortear_ltr` y `sortear_cuantiles` los leen de ahí. Sin ellas, nada cambia.
+
+    @property
+    def tablas(self):
+        """TablasGenerador (se lee el banco de entrenamiento la primera vez), o None con las tablas de los días reales."""
+        f = self.fuente_tablas
+        if f is None:
+            return None
+        if f["ref"] is None:
+            from mercado.tablas_generador import cargar_tablas
+            f["ref"] = cargar_tablas(self.num_nodes, f["carpeta"])
+        return f["ref"]
+
+    @property
+    def indice_std(self) -> float:
+        """Desviación del índice con la que se normaliza su feature: la del histórico real, o la del banco de entrenamiento."""
+        return self._indice_std_datos if self.fuente_tablas is None else self.tablas.indice_std
+
+    @property
+    def variantes_precio(self) -> int:
+        """Juegos de precios que B3 remuestrea por día de entrenamiento (un día de referencia ya es un sorteo: 1)."""
+        return UBDP_VARIANTES_PRECIO if self.fuente_tablas is None else 1
+
+    def etiqueta_tablas(self) -> str:
+        """Sufijo de los archivos que dependen solo de las tablas (la tabla V de B3): vacío con los días reales."""
+        return "" if self.fuente_tablas is None else "_tablas-generador"
+
+    def etiqueta_cache(self) -> str:
+        """Sufijo de los archivos que dependen de los escenarios y de las tablas (el caché de la evaluación): vacío con "datos"."""
+        return ("" if self.fuente is None else f"_esc-{self.fuente['regimen']}") + self.etiqueta_tablas()
+
+    def tablas_del_agente(self, distance_arr, diesel_arr, avail_expected_arr, reward_global_p95) -> tuple:
+        """(disponibilidad esperada (N, N) float32, P95 del reward) que entran al agente: los que se pasan (los de los días reales,
+        `problem_data.load_matrices`) o, con las tablas del generador, los de sus días de referencia: la media de las cargas y el
+        P95 de los rewards positivos de la lane con una carga al precio mediano de ese día."""
+        if self.fuente_tablas is None:
+            return avail_expected_arr, reward_global_p95
+        t = self.tablas
+        dist, diesel = np.asarray(distance_arr, dtype=float), np.asarray(diesel_arr, dtype=float)
+        positivos = []
+        for a in range(0, t.num_dias, 50):                                     # por bloques: a 194 nodos son GB
+            precio = precios_niveles(t.cuant[a:a + 50], np.array([0.5]))[..., 0]
+            r = lane_reward(precio, t.loads[a:a + 50], dist[None], diesel[None])
+            positivos.append(r[r > 0])
+        positivos = np.concatenate(positivos)
+        return (t.loads.mean(axis=0).astype(np.float32),
+                float(np.percentile(positivos, 95)) if len(positivos) else 1.0)
+
     # ── LTR* en numpy (políticas que no conocen el escenario) ─────────────────
 
     def sortear_ltr(self, nodos: np.ndarray, dias: np.ndarray, loads: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         """(B,) LTR* del hub nodos[b] el día dias[b], dadas sus cargas sorteadas `loads` (B, N) hacia la red
         (`sortear_cargas`): suma las de la red (sin la lane a sí mismo), sortea el total del resto de destinos y escala el
-        LTR real por n*_hub / cargas reales del hub (sin cargas reales queda el LTR real)."""
+        LTR real por n*_hub / cargas reales del hub (sin cargas reales queda el LTR real).
+        Con las tablas del generador, el LTR del día de referencia."""
         nodos, dias = np.asarray(nodos, dtype=np.int64), np.asarray(dias, dtype=np.int64)
+        if self.fuente_tablas is not None:
+            return self.tablas.ltr[dias, nodos]
         n_hub = loads.sum(axis=1) - loads[np.arange(len(nodos)), nodos]
         mu, r = self._mu_fuera[dias, nodos], self._r_fuera[dias, nodos]
         n_hub = n_hub + rng.negative_binomial(r, r / (r + mu))                    # mu = 0 ⇒ p = 1 ⇒ 0 cargas
@@ -419,6 +489,8 @@ class MarketProcess:
         """(LTR_MUESTRAS, N) sorteos de LTR* de cada hub el día `dia`, con semilla fija (se cachean): con ellos promedian
         B2 y las estadísticas del agente."""
         dia = int(dia)
+        if self.fuente_tablas is not None:
+            return self.tablas.ltr[dia][None, :]                                       # un sorteo del generador
         if dia not in self._ltr_muestras:
             rng = np.random.default_rng((LTR_SEED, dia))
             nodos = np.repeat(np.arange(self.num_nodes), LTR_MUESTRAS)
@@ -430,6 +502,8 @@ class MarketProcess:
     def cuantiles_dia(self, dia: int) -> np.ndarray:
         """(N, N, 6) cuantiles de precio de todas las lanes el día real `dia`, con la misma regla que los
         tableros (`_dia_precio`: el propio día si la lane tuvo cargas; si no, el día más cercano con cargas)."""
+        if self.fuente_tablas is not None:
+            return self.tablas.cuant[int(dia)]
         nodos = np.arange(self.num_nodes)
         dia_p = self._dia_precio(int(dia), nodos)                                     # (N, N)
         return np.stack([self._q[c][dia_p, nodos[:, None], self._cols[None, :]] for c in _COLS_Q], axis=-1)
@@ -448,12 +522,16 @@ class MarketProcess:
         A = np.zeros((7, N))
         r = self._r_lane                                                          # (N, N) dispersión de la binomial negativa
         for k in range(7):
-            dias = self._dias_train_por_dow[k]
-            m = self._m_stack[dias]                                               # (D_k, N, N) media del generador
-            L[k] = m.mean(axis=0)
-            m_pos = np.maximum(m, 1e-12)
-            p0 = np.exp(-r * np.log1p(m_pos / r))                                       # P(0 cargas) de la NegBin
-            P1[k] = (1.0 - p0).mean(axis=0)
+            dias = self.dias_train_por_dow(k)
+            if self.fuente_tablas is not None:        # días de referencia del generador: cargas ya sorteadas, se promedian
+                cargas = self.tablas.loads[dias]
+                L[k], P1[k] = cargas.mean(axis=0), (cargas >= 1).mean(axis=0)
+            else:
+                m = self._m_stack[dias]                                           # (D_k, N, N) media del generador
+                L[k] = m.mean(axis=0)
+                m_pos = np.maximum(m, 1e-12)
+                p0 = np.exp(-r * np.log1p(m_pos / r))                                   # P(0 cargas) de la NegBin
+                P1[k] = (1.0 - p0).mean(axis=0)
             q_medio = np.mean([self.cuantiles_dia(int(d)) for d in dias], axis=0)       # (N, N, 6)
             G[k] = precios_niveles(q_medio)[..., u50] * dist - costo
             A[k] = np.mean([self.ubicacion(self.ltr_muestras(d)).mean(axis=0) for d in dias], axis=0)
@@ -554,13 +632,38 @@ class MarketProcess:
         salida.dia0.copy_(dia0)
         return salida
 
+    def episodios(self, periodo: str, dia0, num_dias: int, dia_max: int, generator: torch.Generator, **kw) -> Escenarios:
+        """Los escenarios de B = len(dia0) episodios del `periodo` ("train", "val" o "test"), de la fuente del mercado.
+
+        Con "datos" (sin fuente adjunta) es `sortear_escenarios(dia0, num_dias, dia_max, generator, **kw)`, sin ningún
+        cambio. Con "generador" cada episodio toma una ventana de `num_dias` días de un escenario del banco del período
+        (`BancoEscenarios.escenarios`): dia0 y dia_max no se usan (el día absoluto deja de existir; lo que cuenta es el
+        día dentro del escenario). Entrenamiento: escenario y día de salida al azar (con `generator`); validación y prueba:
+        el escenario b para el episodio b y el día de salida que trae el banco. `salida=` se admite en los dos modos."""
+        banco = self.banco(periodo)
+        if banco is None:
+            return self.sortear_escenarios(dia0, num_dias, dia_max, generator, **kw)
+        return banco.escenarios(len(dia0), num_dias, generator, salida=kw.get("salida"), orden=periodo != "train")
+
+    def banco(self, periodo: str):
+        """BancoEscenarios del período con la fuente "generador" (se lee del disco la primera vez), o None con "datos"."""
+        if self.fuente is None:
+            return None
+        from mercado.fuente_generador import banco_del_periodo
+        return banco_del_periodo(self, periodo)
+
     def media_cargas(self, dia: int) -> np.ndarray:
-        """(N, N) media m del generador de cargas el día `dia`."""
+        """(N, N) media m del generador de cargas el día `dia` (con las tablas del generador, las cargas del día de referencia)."""
+        if self.fuente_tablas is not None:
+            return self.tablas.loads[int(dia)].astype(np.float64)
         return self._m_stack[dia]
 
     def sortear_cuantiles(self, dia: int, n: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         """(V, N, N, 6) V juegos de cuantiles remuestreados el día `dia`, con n (V, N, N) cargas por lane (menos de 1 se
-        toma como 1): el mismo remuestreo que `sortear_escenarios`, en numpy (DP de B3)."""
+        toma como 1): el mismo remuestreo que `sortear_escenarios`, en numpy (DP de B3). Con las tablas del generador, los
+        cuantiles del día de referencia, sin remuestrear (ya son un sorteo del generador)."""
+        if self.fuente_tablas is not None:
+            return np.broadcast_to(self.tablas.cuant[int(dia)], (*n.shape, 6)).copy()
         formas = np.stack(formas_remuestreo(np.maximum(n, 1).astype(np.float64)), axis=-1)
         g = rng.standard_gamma(formas)
         u4 = np.cumsum(g[..., :4], axis=-1) / np.maximum(g.sum(axis=-1, keepdims=True), 1e-300)
@@ -569,8 +672,17 @@ class MarketProcess:
         return np.concatenate([reales[..., :1], medio, reales[..., 5:]], axis=-1)
 
     def dias_train_por_dow(self, dow: int) -> np.ndarray:
-        """Días de entrenamiento con ese día de la semana (de entre ellos sortean la DP de B3 y B2)."""
+        """Días de entrenamiento con ese día de la semana (de entre ellos sortean la DP de B3 y B2): los reales o, con las tablas del
+        generador, los índices de sus días de referencia."""
+        if self.fuente_tablas is not None:
+            return self.tablas.dias_por_dow[int(dow)]
         return self._dias_train_por_dow[int(dow)]
+
+    def cargas_dias(self, dias) -> np.ndarray:
+        """(len(dias), N, N) cargas publicadas de esos días de entrenamiento (los de `dias_train_por_dow`)."""
+        if self.fuente_tablas is not None:
+            return self.tablas.loads[np.asarray(dias)]
+        return self.count_loads[np.asarray(dias)]
 
     # ── Índice de mercado (lookup directo del día real) ───────────────────────
 
@@ -588,9 +700,11 @@ class MarketProcess:
 
     def sortear_cargas(self, nodos: np.ndarray, dias: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         """Cargas (B, N) de las lanes que salen de nodos[b] el día dias[b] (binomial negativa).
-        Las usa la DP de B3."""
+        Las usa la DP de B3. Con las tablas del generador, las cargas del día de referencia (ya sorteadas: `rng` no se usa)."""
         nodos = np.asarray(nodos, dtype=np.int64)
         dias = np.asarray(dias, dtype=np.int64)
+        if self.fuente_tablas is not None:
+            return self.tablas.loads[dias, nodos].astype(np.int64)
         m = self._m_stack[dias, nodos]                            # (B, N)
         r = self._r_lane[nodos]                                   # (B, N)
         m_pos = np.maximum(m, 1e-12)

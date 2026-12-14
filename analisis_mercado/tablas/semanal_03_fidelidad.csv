@@ -1,0 +1,35 @@
+métrica,grupo,regla,réplicas,mediana,p5,p95,sd_ventanas,sd_replicas,real_min,real_max,real_ent,real_sep,real_oct,A,B,B_estricta,pasa,pasa_estricta,razon_sd
+"1 memoria de un día, cargas (hub)",global,AB,120,0.1825,0.07383,0.3084,0.03087,0.08005,0.2906,0.383,0.3469,,,False,True,True,False,False,2.593
+2 autocorrelación de cargas a 2 días,global,A,120,-0.1885,-0.3196,-0.06154,0.08517,0.07898,-0.3934,-0.1065,-0.2148,,,True,,,True,True,0.9274
+2 autocorrelación de cargas a 3 días,global,A,120,-0.3503,-0.4951,-0.1811,0.07791,0.09751,-0.6142,-0.3696,-0.4816,,,False,,,False,False,1.252
+"3 memoria de un día, tarifa (hub)",global,AB,120,0.1875,0.04832,0.3045,0.09334,0.08409,0.03515,0.3055,0.1867,,,True,True,True,True,True,0.9009
+5 factor semanal de las cargas,lunes,A,120,1.539,1.256,1.918,0.4192,0.2067,1.101,2.68,1.593,,,True,,,True,True,0.493
+5 factor semanal de las cargas,domingo,A,120,0.5186,0.4278,0.6357,0.0565,0.06621,0.4384,0.619,0.5368,,,True,,,True,True,1.172
+7 correlación según distancia (cargas),misma región < 250,A,120,0.5993,0.483,0.7288,0.1183,0.07715,0.5011,0.8081,0.6149,,,True,,,True,True,0.6522
+7 correlación según distancia (cargas),otra región 500-1.000,A,120,0.2254,0.04604,0.4677,0.2268,0.1365,0.009207,0.602,0.2513,,,True,,,True,True,0.6021
+7 correlación según distancia (cargas),otra región > 2.000,A,120,0.1245,-0.08675,0.3691,0.2347,0.1473,-0.1057,0.669,0.1016,,,True,,,True,True,0.6277
+7 correlación según distancia (tarifa),misma región < 250,A,120,0.4697,0.3373,0.6368,0.08709,0.09536,0.3001,0.6025,0.4799,,,True,,,True,True,1.095
+7 correlación según distancia (tarifa),otra región 500-1.000,A,120,0.2553,0.09949,0.5146,0.1202,0.1268,-0.0294,0.3661,0.1482,,,True,,,True,True,1.055
+7 correlación según distancia (tarifa),otra región > 2.000,A,120,0.1962,0.03401,0.4573,0.1312,0.1352,-0.04681,0.3745,0.09323,,,True,,,True,True,1.03
+8 elasticidad de la tarifa a la distancia,entre lanes,A,120,-0.2534,-0.2617,-0.2436,0.02082,0.005175,-0.2707,-0.2009,-0.2554,,,True,,,True,True,0.2486
+9 desbalance: Spearman con el entrenamiento real,hubs,A,120,0.929,0.8978,0.9492,0.05442,0.01566,0.7896,0.9506,0.8831,,,True,,,True,True,0.2878
+10 ida y vuelta: cociente mediano,pareja-días,A,120,1.321,1.302,1.341,0.04724,0.01176,1.284,1.445,1.329,,,True,,,True,True,0.2489
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,A,120,90.64,89.49,91.54,2.054,0.6484,89.31,95.2,92.92,,,True,,,True,True,0.3156
+"L memoria de un día por lane, cargas",todas las lanes,AB,120,0.06822,0.03897,0.1086,0.02911,0.02152,0.08051,0.1811,0.1458,,,False,True,True,False,False,0.7395
+"L memoria de un día por lane, cargas",solo el componente propio,AB,120,0.04513,0.02754,0.06431,0.02906,0.01145,0.01931,0.1117,0.08441,,,True,True,True,True,True,0.3941
+"L reparto de la varianza de la lane, cargas",propia de la lane,AB,120,77.43,73.83,80.41,4.05,2.288,71.94,82.6,77.92,,,True,True,True,True,True,0.5649
+"L memoria de un día por lane, tarifa",todas las lanes,AB,120,0.1283,0.1097,0.1516,0.05787,0.01864,0.05061,0.2159,0.1452,,,True,True,True,True,True,0.3221
+"L memoria de un día por lane, tarifa",solo el componente propio,AB,120,0.1149,0.09912,0.1319,0.04205,0.0106,0.02654,0.1568,0.09947,,,True,True,True,True,True,0.252
+"L reparto de la varianza de la lane, tarifa",propia de la lane,AB,120,80.84,76.46,83.84,7.716,2.988,62.84,86.03,79.86,,,True,True,True,True,True,0.3873
+L presencia: con cargas hoy si tuvo ayer (%),todas,AB,120,90.67,90.57,90.75,1.545,0.05562,86.72,91.67,90.41,,,True,True,True,True,True,0.036
+L presencia: con cargas hoy si no tuvo ayer (%),todas,AB,120,30.52,30.15,31.01,4.906,0.2774,21.96,36.55,28.7,,,True,True,True,True,True,0.05653
+L presencia: % de lanes con cargas por día de la semana,lunes,AB,120,87.5,87.24,87.81,4.053,0.1841,75.89,90.15,86.24,,,True,True,False,True,False,0.04542
+L presencia: % de lanes con cargas por día de la semana,domingo,AB,120,71.75,71.44,72,5.638,0.1833,58.87,75.78,69.95,,,True,True,False,True,False,0.03252
+S1 mediana del cociente respecto a q2 (%),mínimo,AB,120,-27.5,-29.8,-25.55,2.231,1.212,-32.83,-26.03,-28.78,,,True,True,True,True,True,0.5432
+S1 mediana del cociente respecto a q2 (%),q1,AB,120,-8.627,-9.49,-7.905,0.3735,0.4524,-9.648,-8.469,-8.843,,,True,True,True,True,True,1.212
+S1 mediana del cociente respecto a q2 (%),q3,AB,120,8.207,7.193,9.11,0.9346,0.5552,6.572,10.03,8.121,,,True,True,True,True,True,0.594
+S1 mediana del cociente respecto a q2 (%),p90,AB,120,17.59,15.85,19.12,1.898,0.9097,14.32,21.38,17.45,,,True,True,True,True,True,0.4792
+S1 mediana del cociente respecto a q2 (%),máximo,AB,120,33.95,31.59,36.06,3.839,1.284,28.57,42.9,34.37,,,True,True,True,True,True,0.3346
+S1 mediana del cociente respecto a q2 (%),media,AB,120,-0.06251,-1.059,0.7888,0.5836,0.5316,-1.244,0.6445,-0.2421,,,True,True,True,True,True,0.9109
+S3 correlación con el residuo de q2,mínimo,AB,120,-0.3757,-0.3905,-0.3635,0.02936,0.008905,-0.4456,-0.3247,-0.3868,,,True,True,True,True,True,0.3033
+S3 correlación con el residuo de q2,máximo,AB,120,-0.2321,-0.2471,-0.2251,0.03054,0.006597,-0.311,-0.2073,-0.2524,,,True,True,True,True,True,0.216

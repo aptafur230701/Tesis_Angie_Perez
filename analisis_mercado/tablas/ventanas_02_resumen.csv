@@ -1,0 +1,114 @@
+métrica,grupo,entrenamiento_media,entrenamiento_min,entrenamiento_max,ventanas,prueba,validacion
+"1 memoria de un día, cargas (hub)",MIDWEST,0.52144,0.43938,0.70291,7,0.51727,0.38913
+"1 memoria de un día, cargas (hub)",NORTHEAST,0.5762,0.41925,0.68958,7,0.59179,0.41881
+"1 memoria de un día, cargas (hub)",SOUTHEAST,0.56601,0.45178,0.63954,7,0.60561,0.36988
+"1 memoria de un día, cargas (hub)",SOUTHWEST,0.60745,0.5283,0.69086,7,0.55567,0.58342
+"1 memoria de un día, cargas (hub)",WEST,0.5666,0.48641,0.63494,7,0.744,0.6236
+"1 memoria de un día, cargas (hub)",global,0.55828,0.50341,0.63796,7,0.59817,0.45461
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,85.392,83.341,87.32,7,92.964,94.167
+10 ida y vuelta: cociente mediano,pareja-días,1.3148,1.2946,1.3476,7,1.4468,1.4479
+11 pendiente por 30 días (%),tarifa,-1.3185,-10.758,11.924,7,-3.6696,3.4756
+11 pendiente por 30 días (%),volumen,-5.9014,-49.172,31.581,7,-12.23,-17.745
+12 correlación del log de cargas medias por hub con el real,hubs,0.99027,0.97645,0.9961,7,0.97201,0.9632
+2 autocorrelación de cargas a 2 días,global,0.18081,0.069444,0.31963,7,0.308,0.27262
+2 autocorrelación de cargas a 3 días,global,-0.030529,-0.16977,0.12532,7,0.24048,0.078448
+"3 memoria de un día, tarifa (hub)",MIDWEST,0.5973,0.56124,0.62911,7,0.54757,0.51605
+"3 memoria de un día, tarifa (hub)",NORTHEAST,0.58512,0.47905,0.74775,7,0.53256,0.57321
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,0.62326,0.58976,0.68551,7,0.42015,0.40484
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,0.59977,0.52556,0.66455,7,0.48575,0.48411
+"3 memoria de un día, tarifa (hub)",WEST,0.5413,0.30407,0.67733,7,0.51575,0.52173
+"3 memoria de un día, tarifa (hub)",global,0.59359,0.51541,0.63453,7,0.49462,0.48455
+"4 memoria de un día, LTR (hub)",global,0.16111,0.11548,0.17898,7,0.20317,0.074113
+5 factor semanal de las cargas,domingo,0.53069,0.51573,0.55332,7,0.45349,0.51169
+5 factor semanal de las cargas,lunes,1.4918,1.3766,1.5401,7,1.5342,1.1888
+6 correlación media dentro de la región,cargas,0.36759,0.22901,0.51252,7,0.56865,0.594
+6 correlación media dentro de la región,tarifa,0.36196,0.30018,0.4671,7,0.29204,0.21612
+7 correlación según distancia (cargas),misma región 1.000-1.500,0.24898,0.11372,0.38885,7,0.45564,0.4717
+7 correlación según distancia (cargas),misma región 250-500,0.39704,0.23289,0.56285,7,0.57585,0.6181
+7 correlación según distancia (cargas),misma región 500-1.000,0.27716,0.13516,0.42069,7,0.52235,0.54485
+7 correlación según distancia (cargas),misma región < 250,0.65979,0.55185,0.76465,7,0.76423,0.76553
+7 correlación según distancia (cargas),otra región 1.000-1.500,0.19529,0.06415,0.33685,7,0.41585,0.47547
+7 correlación según distancia (cargas),otra región 1.500-2.000,0.156,0.078621,0.25286,7,0.35217,0.45178
+7 correlación según distancia (cargas),otra región 250-500,0.37177,0.14594,0.61077,7,0.5341,0.61947
+7 correlación según distancia (cargas),otra región 500-1.000,0.2893,0.11782,0.46947,7,0.51488,0.58147
+7 correlación según distancia (cargas),otra región > 2.000,0.11116,0.033547,0.20988,7,0.41798,0.53926
+7 correlación según distancia (tarifa),misma región 1.000-1.500,0.24739,0.12975,0.36632,7,-0.025274,0.064674
+7 correlación según distancia (tarifa),misma región 250-500,0.395,0.35104,0.50292,7,0.32168,0.2326
+7 correlación según distancia (tarifa),misma región 500-1.000,0.28362,0.21237,0.39531,7,0.23483,0.14103
+7 correlación según distancia (tarifa),misma región < 250,0.60437,0.56309,0.67514,7,0.58222,0.50536
+7 correlación según distancia (tarifa),otra región 1.000-1.500,0.25534,0.17823,0.36043,7,0.13107,0.031824
+7 correlación según distancia (tarifa),otra región 1.500-2.000,0.24706,0.1713,0.34961,7,0.029123,0.015719
+7 correlación según distancia (tarifa),otra región 250-500,0.40388,0.32549,0.51767,7,0.2661,0.12366
+7 correlación según distancia (tarifa),otra región 500-1.000,0.33305,0.24085,0.46373,7,0.21201,0.047479
+7 correlación según distancia (tarifa),otra región > 2.000,0.27281,0.14328,0.41005,7,-0.020637,-0.0063444
+8 elasticidad de la tarifa a la distancia,entre lanes,-0.26077,-0.26641,-0.25115,7,-0.20513,-0.21122
+9 desbalance: Spearman con el entrenamiento real,hubs,0.94534,0.90544,0.98016,7,0.80625,0.83489
+"L desviación del residuo de la lane, cargas",grandes,0.59028,0.55737,0.62079,7,0.70394,0.61462
+"L desviación del residuo de la lane, cargas",medianas,0.78662,0.77238,0.80568,7,0.82432,0.7906
+"L desviación del residuo de la lane, cargas",pequeñas,0.74318,0.71476,0.76744,7,0.77627,0.75237
+"L desviación del residuo de la lane, tarifa",grandes,0.1161,0.1109,0.12135,7,0.16623,0.15024
+"L desviación del residuo de la lane, tarifa",medianas,0.12969,0.12564,0.13439,7,0.17085,0.15801
+"L desviación del residuo de la lane, tarifa",pequeñas,0.12809,0.12284,0.13145,7,0.17147,0.16211
+"L memoria de un día por lane, cargas",Midwest,0.39305,0.34364,0.45134,7,0.36914,0.36036
+"L memoria de un día por lane, cargas",Northeast,0.41391,0.37557,0.44091,7,0.37917,0.3754
+"L memoria de un día por lane, cargas",Southeast,0.38177,0.35803,0.40733,7,0.3307,0.32847
+"L memoria de un día por lane, cargas",Southwest,0.38304,0.32945,0.43634,7,0.29963,0.32923
+"L memoria de un día por lane, cargas",West,0.36785,0.31425,0.4028,7,0.48108,0.38378
+"L memoria de un día por lane, cargas",grandes,0.45689,0.42037,0.49345,7,0.4225,0.40458
+"L memoria de un día por lane, cargas",medianas,0.35922,0.32372,0.38237,7,0.33501,0.32414
+"L memoria de un día por lane, cargas",pequeñas,0.27552,0.23113,0.29659,7,0.28544,0.27314
+"L memoria de un día por lane, cargas",solo el componente propio,0.33286,0.28427,0.35561,7,0.29455,0.333
+"L memoria de un día por lane, cargas",todas las lanes,0.38711,0.35352,0.40989,7,0.36603,0.352
+"L memoria de un día por lane, tarifa",Midwest,0.51404,0.45085,0.56294,7,0.3732,0.40032
+"L memoria de un día por lane, tarifa",Northeast,0.52135,0.47604,0.60995,7,0.40448,0.39111
+"L memoria de un día por lane, tarifa",Southeast,0.53117,0.45485,0.58203,7,0.3516,0.4124
+"L memoria de un día por lane, tarifa",Southwest,0.53616,0.45682,0.58852,7,0.40552,0.47673
+"L memoria de un día por lane, tarifa",West,0.55625,0.45003,0.62462,7,0.43955,0.47873
+"L memoria de un día por lane, tarifa",grandes,0.54462,0.46705,0.59113,7,0.36225,0.39871
+"L memoria de un día por lane, tarifa",medianas,0.52949,0.45903,0.58479,7,0.40248,0.44778
+"L memoria de un día por lane, tarifa",pequeñas,0.4871,0.41785,0.53813,7,0.38629,0.42259
+"L memoria de un día por lane, tarifa",solo el componente propio,0.46599,0.42309,0.48914,7,0.35018,0.37431
+"L memoria de un día por lane, tarifa",todas las lanes,0.52842,0.45492,0.57995,7,0.38105,0.42067
+L presencia: % de lanes con cargas por día de la semana,domingo,71.754,66.564,74.251,7,66.549,67.579
+L presencia: % de lanes con cargas por día de la semana,jueves,84.881,81.109,87.114,7,84.638,83.769
+L presencia: % de lanes con cargas por día de la semana,lunes,87.528,83.775,89.141,7,85.541,81.825
+L presencia: % de lanes con cargas por día de la semana,martes,86.053,82.517,87.632,7,83.999,83.064
+L presencia: % de lanes con cargas por día de la semana,miércoles,86.395,82.246,87.976,7,83.521,84.664
+L presencia: % de lanes con cargas por día de la semana,sábado,72.13,67.504,75.115,7,65.997,67.965
+L presencia: % de lanes con cargas por día de la semana,viernes,82.02,78.539,83.609,7,82.102,80.762
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,67.709,53.343,76.877,7,63.722,58.934
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,50.923,41.347,57.121,7,47.384,43.269
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,31.786,26.205,35.719,7,28.948,26.567
+L presencia: con cargas hoy si no tuvo ayer (%),todas,35.974,30.479,39.934,7,34.293,31.123
+L presencia: con cargas hoy si tuvo ayer (%),grandes,99.554,99.092,99.691,7,98.987,99.324
+L presencia: con cargas hoy si tuvo ayer (%),medianas,93.649,91.672,94.44,7,91.445,92.185
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,75.831,73.902,76.436,7,75.256,75.947
+L presencia: con cargas hoy si tuvo ayer (%),todas,91.9,90.907,92.215,7,90.894,91.569
+"L reparto de la varianza de la lane, cargas",hub de destino,4.6154,3.842,5.6535,7,7.0535,6.4695
+"L reparto de la varianza de la lane, cargas",hub de origen,13.943,13.453,14.779,7,16.642,11.792
+"L reparto de la varianza de la lane, cargas",propia de la lane,78.069,75.102,81.336,7,70.915,75.319
+"L reparto de la varianza de la lane, cargas",todo el país,3.3727,1.3042,5.5623,7,5.3897,6.4192
+"L reparto de la varianza de la lane, tarifa",hub de destino,4.626,3.8119,5.6141,7,18.57,16.555
+"L reparto de la varianza de la lane, tarifa",hub de origen,10.838,8.9487,15.057,7,19.302,19.529
+"L reparto de la varianza de la lane, tarifa",propia de la lane,78.925,71.928,81.626,7,61.412,63.778
+"L reparto de la varianza de la lane, tarifa",todo el país,5.6109,1.3509,7.6866,7,0.71564,0.1385
+S1 mediana del cociente respecto a q2 (%),media,-0.2022,-0.74181,0.042691,7,-0.542,-0.16307
+S1 mediana del cociente respecto a q2 (%),máximo,33.642,31.76,35.925,7,36.241,39.583
+S1 mediana del cociente respecto a q2 (%),mínimo,-27.806,-28.937,-26.63,7,-33.495,-34.459
+S1 mediana del cociente respecto a q2 (%),p90,17.345,15.935,18.228,7,17.476,19.21
+S1 mediana del cociente respecto a q2 (%),q1,-8.7417,-8.8175,-8.6582,7,-9.8684,-9.8772
+S1 mediana del cociente respecto a q2 (%),q3,8.0812,7.3813,8.516,7,8.1956,9.0128
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",41.004,38.185,43.917,7,45.893,50.183
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",27.515,26.748,28.762,7,28.386,31.22
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",-33.78,-35.285,-32.829,7,-37.304,-38.596
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",-22.872,-24.485,-21.827,7,-26.533,-26.945
+S3 correlación con el residuo de q2,media,-0.44212,-0.4602,-0.42593,7,-0.59943,-0.57776
+S3 correlación con el residuo de q2,máximo,-0.25402,-0.27158,-0.2285,7,-0.37584,-0.36576
+S3 correlación con el residuo de q2,mínimo,-0.39409,-0.42408,-0.37511,7,-0.45535,-0.41991
+S3 correlación con el residuo de q2,p90,-0.31157,-0.32132,-0.28912,7,-0.46948,-0.44547
+S3 correlación con el residuo de q2,q1,-0.23029,-0.24673,-0.20333,7,-0.23192,-0.21173
+S3 correlación con el residuo de q2,q3,-0.26506,-0.27855,-0.24707,7,-0.42561,-0.40263
+S4 memoria de un día de la forma,log(q3/q1),0.43482,0.41956,0.45222,7,0.30206,0.34675
+S4 memoria de un día de la forma,máximo,0.39431,0.37161,0.41246,7,0.26859,0.31483
+S4 memoria de un día de la forma,mínimo,0.50296,0.48509,0.52531,7,0.37259,0.39785
+S5 desviación de la dispersión log(q3/q1),lane-días,0.09267,0.091129,0.094332,7,0.093319,0.089635

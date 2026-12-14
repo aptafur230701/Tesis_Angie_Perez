@@ -1,0 +1,6 @@
+config,validacion_mejor_usd,prueba_s42_usd,prueba_s43_usd,prueba_media_usd,vs_b3_pct
+expl_actual,2460,2417,2335,2376,-4.5
+expl_annealing_fuerte,2458,2343,2282,2312,-7.0
+expl_sin_entropia,2094,2023,2166,2095,-15.8
+expl_lr_bajo,2479,2369,2336,2353,-5.4
+expl_lr_alto,2483,2334,2326,2330,-6.3

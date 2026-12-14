@@ -1,0 +1,28 @@
+variable,periodo,patrón,reducción del error,reducción sin el cambio de nivel
+Cargas salientes,entrenamiento,global,0.3456,0.3456
+Cargas salientes,entrenamiento,por región,0.3571,0.3571
+Cargas salientes,entrenamiento,por hub,0.3884,0.3884
+Cargas salientes,validacion,global,0.3627,0.4276
+Cargas salientes,validacion,por región,0.3706,0.4364
+Cargas salientes,validacion,por hub,0.3704,0.4364
+Cargas salientes,prueba,global,0.3862,0.418
+Cargas salientes,prueba,por región,0.3983,0.4318
+Cargas salientes,prueba,por hub,0.3976,0.4312
+LTR,entrenamiento,global,0.145,0.145
+LTR,entrenamiento,por región,0.1838,0.1838
+LTR,entrenamiento,por hub,0.2971,0.2971
+LTR,validacion,global,0.03849,0.03692
+LTR,validacion,por región,0.05772,0.05622
+LTR,validacion,por hub,0.05835,0.05682
+LTR,prueba,global,-0.05397,-0.05729
+LTR,prueba,por región,-0.06484,-0.06829
+LTR,prueba,por hub,-0.1605,-0.1649
+Tarifa mediana (q2),entrenamiento,global,0.01454,0.01454
+Tarifa mediana (q2),entrenamiento,por región,0.02208,0.02208
+Tarifa mediana (q2),entrenamiento,por hub,0.06509,0.06509
+Tarifa mediana (q2),validacion,global,0.006101,0.005112
+Tarifa mediana (q2),validacion,por región,0.006012,0.005015
+Tarifa mediana (q2),validacion,por hub,-0.0002086,-0.001253
+Tarifa mediana (q2),prueba,global,0.01293,0.01539
+Tarifa mediana (q2),prueba,por región,0.01305,0.01551
+Tarifa mediana (q2),prueba,por hub,0.0003313,0.002082

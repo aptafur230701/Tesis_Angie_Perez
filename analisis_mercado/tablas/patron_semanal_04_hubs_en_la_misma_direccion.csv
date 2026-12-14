@@ -1,0 +1,4 @@
+variable,días con residuo,% de días fuera del rango esperado,días con ≥ 80 % o ≤ 20 % de hubs,mínimo (%),máximo (%)
+Cargas salientes,131,74.05,39,2.062,97.94
+LTR,131,66.41,11,11.92,81.96
+Tarifa mediana (q2),131,61.07,12,3.093,92.27

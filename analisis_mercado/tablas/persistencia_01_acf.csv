@@ -1,0 +1,109 @@
+variable,versión del residuo,periodo,rezago,acf,ic_inf,ic_sup
+Cargas salientes,ciclo semanal,entrenamiento,1,0.7676,0.6952,0.8244
+Cargas salientes,ciclo semanal,entrenamiento,2,0.5779,0.4403,0.6723
+Cargas salientes,ciclo semanal,entrenamiento,3,0.4563,0.2857,0.5666
+Cargas salientes,ciclo semanal,entrenamiento,4,0.4156,0.2515,0.5139
+Cargas salientes,ciclo semanal,entrenamiento,5,0.4279,0.2608,0.5353
+Cargas salientes,ciclo semanal,entrenamiento,6,0.4744,0.3096,0.5944
+Cargas salientes,ciclo semanal,validacion,1,0.3474,0.2103,0.5245
+Cargas salientes,ciclo semanal,validacion,2,0.1323,-0.02118,0.1834
+Cargas salientes,ciclo semanal,validacion,3,-0.06912,-0.2005,-0.00204
+Cargas salientes,ciclo semanal,validacion,4,-0.194,-0.2692,-0.1061
+Cargas salientes,ciclo semanal,validacion,5,-0.1113,-0.1829,0.0156
+Cargas salientes,ciclo semanal,validacion,6,0.05163,-0.004399,0.2491
+Cargas salientes,ciclo semanal,prueba,1,0.5755,0.5085,0.6147
+Cargas salientes,ciclo semanal,prueba,2,0.2681,0.1488,0.3339
+Cargas salientes,ciclo semanal,prueba,3,0.2066,0.05056,0.3041
+Cargas salientes,ciclo semanal,prueba,4,0.1374,-0.04168,0.2235
+Cargas salientes,ciclo semanal,prueba,5,0.04346,-0.1251,0.1302
+Cargas salientes,ciclo semanal,prueba,6,0.1251,-0.03242,0.2039
+Cargas salientes,ciclo semanal + nivel reciente,entrenamiento,1,0.6621,0.6073,0.7282
+Cargas salientes,ciclo semanal + nivel reciente,entrenamiento,2,0.3886,0.2812,0.4878
+Cargas salientes,ciclo semanal + nivel reciente,entrenamiento,3,0.2195,0.0994,0.3245
+Cargas salientes,ciclo semanal + nivel reciente,entrenamiento,4,0.1597,0.0562,0.24
+Cargas salientes,ciclo semanal + nivel reciente,entrenamiento,5,0.1705,0.06756,0.2733
+Cargas salientes,ciclo semanal + nivel reciente,entrenamiento,6,0.2214,0.1231,0.351
+Cargas salientes,ciclo semanal + nivel reciente,validacion,1,0.4546,0.2406,0.5941
+Cargas salientes,ciclo semanal + nivel reciente,validacion,2,0.2726,0.01018,0.3532
+Cargas salientes,ciclo semanal + nivel reciente,validacion,3,0.07845,-0.1759,0.1955
+Cargas salientes,ciclo semanal + nivel reciente,validacion,4,-0.0488,-0.2392,0.06452
+Cargas salientes,ciclo semanal + nivel reciente,validacion,5,0.01939,-0.1178,0.1563
+Cargas salientes,ciclo semanal + nivel reciente,validacion,6,0.1394,0.07687,0.3007
+Cargas salientes,ciclo semanal + nivel reciente,prueba,1,0.5958,0.54,0.6421
+Cargas salientes,ciclo semanal + nivel reciente,prueba,2,0.3083,0.2078,0.394
+Cargas salientes,ciclo semanal + nivel reciente,prueba,3,0.238,0.06133,0.3664
+Cargas salientes,ciclo semanal + nivel reciente,prueba,4,0.1482,-0.06637,0.2874
+Cargas salientes,ciclo semanal + nivel reciente,prueba,5,0.03275,-0.1888,0.1887
+Cargas salientes,ciclo semanal + nivel reciente,prueba,6,0.08215,-0.1219,0.2049
+LTR,ciclo semanal,entrenamiento,1,0.2706,0.2213,0.2943
+LTR,ciclo semanal,entrenamiento,2,0.1103,0.05044,0.1346
+LTR,ciclo semanal,entrenamiento,3,0.006043,-0.05973,0.04068
+LTR,ciclo semanal,entrenamiento,4,-0.009952,-0.06071,0.02046
+LTR,ciclo semanal,entrenamiento,5,0.06249,0.0258,0.1047
+LTR,ciclo semanal,entrenamiento,6,0.1575,0.1218,0.2191
+LTR,ciclo semanal,validacion,1,0.05971,-0.07632,0.1002
+LTR,ciclo semanal,validacion,2,-0.008477,-0.08611,0.01939
+LTR,ciclo semanal,validacion,3,-0.03244,-0.0917,0.008392
+LTR,ciclo semanal,validacion,4,-0.09058,-0.09277,-0.01895
+LTR,ciclo semanal,validacion,5,-0.05262,-0.07811,-0.01216
+LTR,ciclo semanal,validacion,6,0.00174,-0.05235,0.08447
+LTR,ciclo semanal,prueba,1,0.1715,0.1452,0.2243
+LTR,ciclo semanal,prueba,2,-0.03509,-0.08974,0.02625
+LTR,ciclo semanal,prueba,3,-0.1762,-0.2584,-0.09401
+LTR,ciclo semanal,prueba,4,-0.1822,-0.2529,-0.1304
+LTR,ciclo semanal,prueba,5,-0.01542,-0.06693,0.05214
+LTR,ciclo semanal,prueba,6,0.1439,0.08241,0.2265
+LTR,ciclo semanal + nivel reciente,entrenamiento,1,0.2458,0.2087,0.2629
+LTR,ciclo semanal + nivel reciente,entrenamiento,2,0.08647,0.02141,0.1104
+LTR,ciclo semanal + nivel reciente,entrenamiento,3,-0.02036,-0.09027,0.01028
+LTR,ciclo semanal + nivel reciente,entrenamiento,4,-0.04081,-0.09537,-0.009789
+LTR,ciclo semanal + nivel reciente,entrenamiento,5,0.03708,0.001465,0.0789
+LTR,ciclo semanal + nivel reciente,entrenamiento,6,0.1293,0.08871,0.189
+LTR,ciclo semanal + nivel reciente,validacion,1,0.07411,-0.04982,0.1133
+LTR,ciclo semanal + nivel reciente,validacion,2,0.007118,-0.05087,0.06469
+LTR,ciclo semanal + nivel reciente,validacion,3,-0.01985,-0.06969,0.0828
+LTR,ciclo semanal + nivel reciente,validacion,4,-0.07991,-0.09789,0.04617
+LTR,ciclo semanal + nivel reciente,validacion,5,-0.05066,-0.1071,0.05196
+LTR,ciclo semanal + nivel reciente,validacion,6,-0.008431,-0.06085,0.09258
+LTR,ciclo semanal + nivel reciente,prueba,1,0.2075,0.1555,0.2766
+LTR,ciclo semanal + nivel reciente,prueba,2,0.014,-0.04748,0.06725
+LTR,ciclo semanal + nivel reciente,prueba,3,-0.1218,-0.2046,-0.06728
+LTR,ciclo semanal + nivel reciente,prueba,4,-0.136,-0.2107,-0.1041
+LTR,ciclo semanal + nivel reciente,prueba,5,0.01194,-0.03197,0.07862
+LTR,ciclo semanal + nivel reciente,prueba,6,0.1446,0.09357,0.2011
+Tarifa mediana (q2),ciclo semanal,entrenamiento,1,0.7602,0.7086,0.7847
+Tarifa mediana (q2),ciclo semanal,entrenamiento,2,0.6233,0.5401,0.6583
+Tarifa mediana (q2),ciclo semanal,entrenamiento,3,0.5459,0.4337,0.5869
+Tarifa mediana (q2),ciclo semanal,entrenamiento,4,0.4971,0.3476,0.5507
+Tarifa mediana (q2),ciclo semanal,entrenamiento,5,0.4573,0.2785,0.5277
+Tarifa mediana (q2),ciclo semanal,entrenamiento,6,0.4512,0.2593,0.5331
+Tarifa mediana (q2),ciclo semanal,validacion,1,0.4825,0.3961,0.5217
+Tarifa mediana (q2),ciclo semanal,validacion,2,0.175,0.05302,0.2287
+Tarifa mediana (q2),ciclo semanal,validacion,3,0.01239,-0.0888,0.05743
+Tarifa mediana (q2),ciclo semanal,validacion,4,-0.02851,-0.1183,-0.007969
+Tarifa mediana (q2),ciclo semanal,validacion,5,0.005062,-0.07436,0.01818
+Tarifa mediana (q2),ciclo semanal,validacion,6,0.1027,0.05036,0.1279
+Tarifa mediana (q2),ciclo semanal,prueba,1,0.4857,0.4358,0.5323
+Tarifa mediana (q2),ciclo semanal,prueba,2,0.1587,0.05665,0.23
+Tarifa mediana (q2),ciclo semanal,prueba,3,0.05733,-0.05986,0.1451
+Tarifa mediana (q2),ciclo semanal,prueba,4,0.0388,-0.07857,0.1427
+Tarifa mediana (q2),ciclo semanal,prueba,5,0.0327,-0.06854,0.1117
+Tarifa mediana (q2),ciclo semanal,prueba,6,0.194,0.108,0.2413
+Tarifa mediana (q2),ciclo semanal + nivel reciente,entrenamiento,1,0.7067,0.6569,0.7561
+Tarifa mediana (q2),ciclo semanal + nivel reciente,entrenamiento,2,0.5416,0.4732,0.6062
+Tarifa mediana (q2),ciclo semanal + nivel reciente,entrenamiento,3,0.4519,0.3696,0.5163
+Tarifa mediana (q2),ciclo semanal + nivel reciente,entrenamiento,4,0.3913,0.3025,0.4437
+Tarifa mediana (q2),ciclo semanal + nivel reciente,entrenamiento,5,0.3455,0.2597,0.3975
+Tarifa mediana (q2),ciclo semanal + nivel reciente,entrenamiento,6,0.3483,0.2638,0.3993
+Tarifa mediana (q2),ciclo semanal + nivel reciente,validacion,1,0.4845,0.3913,0.5192
+Tarifa mediana (q2),ciclo semanal + nivel reciente,validacion,2,0.1945,0.06821,0.2358
+Tarifa mediana (q2),ciclo semanal + nivel reciente,validacion,3,0.04545,-0.05002,0.07059
+Tarifa mediana (q2),ciclo semanal + nivel reciente,validacion,4,-0.01664,-0.09361,0.0009721
+Tarifa mediana (q2),ciclo semanal + nivel reciente,validacion,5,-0.01958,-0.08574,0.003947
+Tarifa mediana (q2),ciclo semanal + nivel reciente,validacion,6,0.0573,0.004055,0.102
+Tarifa mediana (q2),ciclo semanal + nivel reciente,prueba,1,0.49,0.4447,0.5429
+Tarifa mediana (q2),ciclo semanal + nivel reciente,prueba,2,0.166,0.05313,0.2498
+Tarifa mediana (q2),ciclo semanal + nivel reciente,prueba,3,0.0646,-0.05757,0.1551
+Tarifa mediana (q2),ciclo semanal + nivel reciente,prueba,4,0.04451,-0.07343,0.144
+Tarifa mediana (q2),ciclo semanal + nivel reciente,prueba,5,0.03265,-0.05577,0.1153
+Tarifa mediana (q2),ciclo semanal + nivel reciente,prueba,6,0.1869,0.1031,0.2445

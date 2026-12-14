@@ -37,6 +37,7 @@ from pricing import (
     prob_ganar_t, valor_reintentos, valor_reintentos_t,
 )
 from baselines.dp_relajada import TablaDP, PENALIZACION_USD
+from baselines.estado_mercado import EstadoMercado
 
 _DIA_HORAS = 14.0   # un día de mercado = 14 h (igual que el entorno)
 _VACIO = N_NIVELES  # índice de la opción VACÍO (= routing_env.OPCION_VACIO)
@@ -62,6 +63,8 @@ class ObsLote:
     dow0 (B,)            : día de la semana (lunes = 0) del día de salida.
     n_rech (B,)          : cotizaciones ya perdidas en esta visita al nodo.
     intentos (B, N)      : cargas de cada lane que se pueden cotizar todavía en esta visita.
+    mercado              : `EstadoMercado` de hoy (cargas, mediana de precio e índice de toda la red) o None; lo piden
+                           las políticas con `usa_mercado` (B3 con memoria), las demás no lo necesitan.
     """
     nodo: torch.Tensor
     casa: torch.Tensor
@@ -74,14 +77,16 @@ class ObsLote:
     dow0: torch.Tensor
     n_rech: torch.Tensor
     intentos: torch.Tensor
+    mercado: "EstadoMercado | None" = None
 
     @staticmethod
-    def del_entorno(env, masks) -> "ObsLote":
+    def del_entorno(env, masks, con_mercado: bool = False) -> "ObsLote":
         return ObsLote(
             nodo=env.current_node, casa=env.start_node, tiempo=env.time_elapsed.double(),
             mascara=masks.bool(), precios=env.precios_row,
             a=env.ubicacion, b=env.pendiente, opciones=env.opciones_validas, dow0=env.start_dow,
             n_rech=env.n_rechazos, intentos=env.intentos.clamp_min(0),
+            mercado=EstadoMercado.del_entorno(env) if con_mercado else None,
         )
 
     @property
@@ -226,7 +231,7 @@ def calcular_ev_esperado(market, distance_arr, diesel_arr, a_casa: bool = False)
     ev = np.zeros((7, N, N))
     for k in range(7):
         dias = market.dias_train_por_dow(k)
-        n = np.minimum(market.count_loads[dias], COTIZACIONES_MAX_POR_NODO)              # (días, N, N)
+        n = np.minimum(market.cargas_dias(dias), COTIZACIONES_MAX_POR_NODO)              # (días, N, N)
         q_medio = np.mean([market.cuantiles_dia(int(d)) for d in dias], axis=0)         # (N, N, 6)
         p = precios_niveles(q_medio)                                                     # (N, N, K)
         P = np.mean([prob_ganar(U_NIVELES_ARR[None, None, :], market.ubicacion(market.ltr_muestras(d))[..., None],
@@ -365,11 +370,16 @@ class PoliticaB3(_ConEstatico):
     def _s(self, tiempos):
         return torch.floor(tiempos / self.tabla.dt + 1e-9).long().clamp(max=self.tabla.Ns - 1)
 
+    def _V(self, obs: ObsLote, est: _Estatico, s: torch.Tensor) -> torch.Tensor:
+        """(B, N) float64: el valor V(j, s) de seguir desde cada destino j llegando en la franja s (B, N) para la casa y el día de
+        salida de cada fila. Aquí, la tabla global; B3 con memoria lo sustituye por el plan del episodio."""
+        Vt = self._tablas(est.device)
+        return Vt[obs.dow0[:, None], obs.casa[:, None], est.jj[None, :], s].double()
+
     def _resolver(self, obs: ObsLote, est: _Estatico) -> tuple:
         """(v_cot, e1, Q) de la decisión AHORA (r = 0) para cada destino: el valor de la mejor cotización v_cot (B, N)
         (la opción de precio que la alcanza es argmax Q (B, N, K)) y el de la mejor jugada sin carga e1 (B, N)."""
-        Vt = self._tablas(est.device)
-        i, h, d0, t = obs.nodo, obs.casa, obs.dow0, obs.tiempo
+        i, h, t = obs.nodo, obs.casa, obs.tiempo
         r_k = lane_reward_t(obs.precios, torch.ones_like(obs.precios), est.dist[i][..., None], est.diesel[i][..., None])
         r0 = lane_reward_t(torch.zeros_like(obs.precios[..., 0]), torch.zeros_like(obs.precios[..., 0]),
                            est.dist[i], est.diesel[i])
@@ -383,7 +393,7 @@ class PoliticaB3(_ConEstatico):
         def cont(t_r):
             """(B, N) V(j, t_r + τ_ij); 0 para casa."""
             s = self._s(t_r[:, None] + T_i)
-            c = Vt[d0[:, None], h[:, None], est.jj[None, :], s].double()
+            c = self._V(obs, est, s)
             return torch.where(es_h, torch.zeros_like(c), c)
 
         quedan = _C - obs.n_rech
@@ -411,8 +421,9 @@ class PoliticaB3(_ConEstatico):
         o = torch.where(v_cot[b, a] >= e1[b, a], Q[b, a].argmax(dim=-1), torch.full_like(a, _VACIO))
         return a, o
 
-    def precio_en(self, obs: ObsLote, j: torch.Tensor) -> torch.Tensor:
-        """Opción de B3 para un destino FIJADO desde afuera (comparación "rutas del DRL + precio de la tabla"): con el
+    def precio_en(self, obs: ObsLote, j: torch.Tensor, activo=None) -> torch.Tensor:
+        """Opción de B3 para un destino FIJADO desde afuera (comparación "rutas del DRL + precio de la tabla"; `activo` solo
+        lo usa B3 con memoria, para planificar únicamente las filas que siguen en curso): con el
         mismo máximo de `decidir` pero restringido a j. El valor de lo que pasa después de un rechazo (B_1) sigue
         siendo libre: se puede cambiar de destino. El nivel de precio que maximiza el valor, o VACÍO si gana la
         jugada sin carga (la regla miope si la tabla no ve ninguna jugada en j)."""

@@ -1,0 +1,4 @@
+periodo,lanes,elasticidad entre lanes,EE,elasticidad con efecto fijo del origen,EE (origen)
+entrenamiento,35392,-0.2462,0.007573,-0.2452,0.006727
+validacion,33435,-0.2051,0.00985,-0.2122,0.007217
+prueba,33910,-0.2,0.009622,-0.2101,0.006873

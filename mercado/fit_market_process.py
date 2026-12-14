@@ -251,7 +251,6 @@ def ajustar(n_grupos: int = MARKET_N_GRUPOS, r_max: float = MARKET_R_MAX,
 
     n_ij = count_loads.sum(axis=0)
     universo = n_ij > 0
-    N = universo.shape[0]
 
     cargas = ajustar_cargas(count_loads, dow, n_grupos, r_max)
     indice = ajustar_indice(mean_rate, universo, ventana_lento, idx_ajuste)

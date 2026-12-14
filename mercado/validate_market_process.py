@@ -44,9 +44,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from config import TRAIN_START, TRAIN_DAYS
-from mercado.fit_market_process import estimar_m
 from mercado.market_process import MarketProcess, asegurar_parametros, _interp_cuantiles
-from problem_data import cargar_dias_mercado, orden_hubs
+from problem_data import orden_hubs
 
 _CWD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # raíz del proyecto
 _Q_PCT = np.array([0, 25, 50, 75, 90, 100])

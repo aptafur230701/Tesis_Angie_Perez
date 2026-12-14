@@ -1,0 +1,62 @@
+bloque,chequeo,valor,detalle
+estructura,filas totales,5758308,
+estructura,archivos (días),153,2026-06-01 a 2026-10-31
+estructura,días calendario faltantes,0,
+estructura,filas por día (mín–máx),37636–37636,esperado 194x194=37636
+estructura,"lanes duplicadas (fecha, origen, destino)",0,
+estructura,start_date distinto de la fecha del archivo,0,
+estructura,columna constante: approved,True,[1]
+estructura,columna constante: equip,True,"<StringArray>
+['REEFER']
+Length: 1, dtype: str"
+estructura,columna constante: resolution_org,True,"<StringArray>
+['HUB']
+Length: 1, dtype: str"
+estructura,columna constante: resolution_dest,True,"<StringArray>
+['HUB']
+Length: 1, dtype: str"
+estructura,filas con origen = destino,29682,78.3% con cargas; distancia media 132 mi
+hubs,hubs en datos / en hubs_id.xlsx,194 / 194,fuera de hubs_id: []
+hubs,región del destino distinta de hubs_id.xlsx (filas),0,
+hubs,estado del destino distinto de hubs_id.xlsx (filas),0,
+hubs,hubs por región,"{'MIDWEST': 60, 'SOUTHEAST': 58, 'WEST': 38, 'SOUTHWEST': 23, 'NORTHEAST': 15}",
+hubs,coordenadas faltantes,0,
+estructura,grilla completa día x origen x destino,True,
+distancia,lanes cuya distancia cambia entre días,37119,
+distancia,pares con |d(i→j) − d(j→i)| > 1 milla,79.08%,máx 1553.2 mi
+distancia,distancia ≤ 0 fuera de la diagonal,0,
+cargas,% de lane-días sin cargas (todas),34.6%,
+cargas,% de lane-días sin cargas (sin diagonal),34.7%,
+cargas,"% sin cargas por día (mín–máx, sin diagonal)",8.3%–55.6%,
+cargas,cargas negativas o no enteras,0,
+cargas,tarifa presente en lane-días sin cargas,100.0%,las tarifas de lanes sin cargas no son observaciones de mercado ese día
+cargas,q2 idéntico al del día previo: lane sin cargas hoy,4.63%,
+cargas,q2 idéntico al del día previo: cargas hoy y ayer,11.11%,
+cargas,"q2 idéntico al del día previo: cargas hoy, sin cargas ayer",6.79%,
+tarifa,violación de orden: min > q1,5954,
+tarifa,violación de orden: q1 > q2,0,
+tarifa,violación de orden: q2 > q3,0,
+tarifa,violación de orden: q3 > p90,0,
+tarifa,violación de orden: p90 > max,0,
+tarifa,"violación de orden: mean fuera de [min, max]",7,
+tarifa,lane-días con q1 = q3 (sin dispersión),0.0%,entre lane-días con cargas: 0.0%
+ltr_camiones,"LTR constante dentro de cada (origen, día)",True,
+ltr_camiones,máx |camiones − cargas/LTR| (lane con LTR>0),5.68e-14,los camiones por lane no son una variable independiente: = cargas / LTR del origen
+ltr_camiones,hub-días con LTR = 0,61,0.21% de 29682
+ltr_camiones,hub-días con LTR = 0 y cargas salientes > 0,56,
+ltr_camiones,filas con camiones = NaN,10201,0 con cargas>0; origen-días: 61
+ltr_camiones,"LTR por hub-día: mediana / p99 / p99,9 / máx",25.7 / 210.7 / 409.3 / 42328,
+ltr_camiones,hub-días con LTR sobre la cerca de Tukey en log (3·IQR),1,cerca = 4480.8
+ltr_camiones,hub-días con LTR idéntico al del día previo,0.00%,
+atipicos,lane-días con |z robusto de q2| > 8 (escala con piso 5 % de la mediana; lanes con ≥20 días con cargas),6711,0.182% de 3694998
+atipicos,saltos diarios de q2 mayores a ±50 % (cargas hoy y ayer),26676,0.792% de los pares
+hubs,hubs sin cargas salientes en ningún día,0,
+hubs,hubs sin cargas entrantes en ningún día,0,
+hubs,hubs con cargas salientes en menos del 50 % de los días,0,
+hubs,cargas salientes diarias por hub: mediana / p90 / máx,2524 / 8182 / 21048,
+hubs,hubs que concentran el 80 % de las cargas salientes,87,
+paneles,hub_dia: filas / hub-días con cargas salientes > 0,29682 / 99.8%,
+paneles,hub_dia: hub-días con LTR faltante (LTR = 0),61,
+paneles,hub_dia: hub-días sin tarifa (sin cargas),62,
+paneles,region_dia: filas,765,
+paneles,días por periodo,"{'entrenamiento': 78, 'prueba': 31, 'validacion': 30, 'excluido': 14}",

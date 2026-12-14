@@ -1,0 +1,7 @@
+grupo de hubs,periodo,efecto LTR por 1 DE (%),IC inf,IC sup,efecto cargas por 1 DE (%),lane-días
+80 hubs que concentran el 80 % de las cargas,entrenamiento,-1.065,-1.664,-0.4629,1.987,976427
+resto de los hubs,entrenamiento,-0.2488,-0.6196,0.1234,1.553,867628
+80 hubs que concentran el 80 % de las cargas,validacion,0.03656,-0.1141,0.1874,-0.4767,373278
+resto de los hubs,validacion,0.08663,-0.1593,0.3331,-0.266,328042
+80 hubs que concentran el 80 % de las cargas,prueba,-0.2669,-0.711,0.1793,-0.2876,381244
+resto de los hubs,prueba,-0.1997,-0.481,0.08236,-0.1896,347335

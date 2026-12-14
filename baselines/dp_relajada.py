@@ -79,9 +79,12 @@ PENALIZACION_USD = TIME_VIOLATION_PENALTY * REWARD_SCALE_FACTOR   # quedarse sin
 _DIA_HORAS = 14.0    # un día de mercado = 14 h (igual que el entorno)
 
 
-def tabla_path(num_nodes: int) -> str:
-    """Ruta absoluta del .npz con la tabla V de `num_nodes` nodos."""
-    return os.path.join(_CWD, UBDP_TABLA_PATH.format(n=num_nodes))
+def tabla_path(num_nodes: int, market=None) -> str:
+    """Ruta absoluta del .npz con la tabla V de `num_nodes` nodos. Con las tablas del generador (`market.fuente_tablas`) es otro
+    archivo, para que la tabla de los días reales y la del generador no se pisen; con "datos" es la de siempre."""
+    ruta = os.path.join(_CWD, UBDP_TABLA_PATH.format(n=num_nodes))
+    sufijo = "" if market is None else market.etiqueta_tablas()
+    return ruta[:-len(".npz")] + sufijo + ".npz" if sufijo else ruta
 
 
 class UBDPNoTratable(Exception):
@@ -98,6 +101,15 @@ class UBDPNoTratable(Exception):
 # ═════════════════════════════════════════════════════════════════════════════
 # Tabla V (la política B3 que se deriva de ella vive en baselines/politicas.py)
 # ═════════════════════════════════════════════════════════════════════════════
+
+class RejillaDelPlan:
+    """Lo único que B3 con memoria toma de una "tabla": la rejilla de franjas del plan (`dt`, `Ns`). Con las tablas del generador B3 no
+    lee la tabla V global (planifica cada episodio, baselines/b3_memoria.py), así que no se calcula; esto la sustituye y ocupa su
+    lugar donde el arnés pregunta si la DP es tratable (`None` sigue significando "no tratable")."""
+
+    def __init__(self, dt=UBDP_DT_HORAS):
+        self.dt, self.Ns, self.tiempo_calculo = dt, int(MAX_DURATION / dt + 1e-9) + 1, 0.0
+
 
 class TablaDP:
     """Tabla V de la DP y acceso en línea para B3.
@@ -125,16 +137,6 @@ class TablaDP:
         """Valor aproximado en la raíz de la mejor política que ignora el estado del mercado (no es cota)."""
         return float(self.V0[dia_semana, nodo_inicio])
 
-    def ub_dp_se(self, nodo_inicio: int, dia_semana: int) -> float:
-        """Error estándar de muestreo (S sorteos) de la raíz de ub_dp."""
-        return float(self.V0_se[dia_semana, nodo_inicio])
-
-    # ── B3 ───────────────────────────────────────────────────────────────────
-
-    def valor_continuacion(self, dia_semana: int, casa: int, nodos: np.ndarray, tiempos: np.ndarray) -> np.ndarray:
-        """V(nodos, tiempos) para el hogar `casa`."""
-        s = np.minimum(np.floor(tiempos / self.dt + 1e-9).astype(np.int64), self.Ns - 1)
-        return self.V[dia_semana, casa, nodos, s]
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -164,7 +166,7 @@ def _sortear_tableros(market, distance_arr, diesel_arr, S, seed) -> dict:
     Dmax = max(len(d) for d in dias)
     A = np.empty((7, N, S, N), dtype=np.int8)
     D = np.empty((7, N, S), dtype=np.int64)
-    V = UBDP_VARIANTES_PRECIO
+    V = market.variantes_precio                       # UBDP_VARIANTES_PRECIO con días reales; 1 con los de referencia del generador
     Rk = np.zeros((7, Dmax * V, N, N, N_NIVELES), dtype=np.float32)
     P = np.zeros((7, N, S, N_NIVELES), dtype=np.float32)
     nodos = np.repeat(np.arange(N), S)
@@ -320,28 +322,36 @@ def _sin_carga(V, d0, s, f, ok_rep, smax):
 _R0, _R0_T, _BASE = [None], [None], [None]
 
 
-def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo):
+def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo, *, casas=None, dia_tab=None, d0s=range(7)):
     """Rellena V[d0, h, i, s] hacia atrás en s con los intentos de cotización (ver el docstring del módulo).
 
     La continuación se lee de la misma V en franjas posteriores, ya calculadas (f ≥ 1).
     ok_rep : (H, I, J) reposicionamiento vacío permitido (≤ REPOSICION_MAX_MILLAS, j ∉ {i, h}).
     nucleo : _Nucleo (el máximo sobre niveles y destinos de cada tablero).
+
+    Opcionales (con los valores por defecto el cálculo es el de siempre, la tabla completa de B3 en el modo "datos"):
+    casas  : (H',) nodos de casa de la 2.ª dimensión de V, `ok_est`, `base`, `ok_rep` y de los tensores fijos `_R0_T`, `_BASE`
+             (None = todos los nodos, H' = N).
+    dia_tab: `dia_tab(d0, q) -> int`, la fila de `tab` del día q desde la salida (None = el día de la semana `(d0 + q) % 7`).
+    d0s    : los d0 que se calculan, índices de la 1.ª dimensión de V.
     """
     N = f.shape[0]
     S = tab["A"].shape[2]
     dev = f.device
     jj = torch.arange(N, device=dev)
     filas = jj[:, None]                                            # (I, 1)
-    casa = (jj[None, :] == jj[:, None])                            # (H, J): j == h
+    H = V.shape[1]
+    casa = (jj[None, :] == (jj if casas is None else casas)[:, None])    # (H, J): j == h
+    fT = f.T if casas is None else f.T[casas]                        # (H, I): f_ih de cada casa
     h_chunk = _h_chunk(N, S, memoria_libre(dev))
     for s in range(smax, -1, -1):
         q = int((s * dt) // _DIA_HORAS)                            # días enteros transcurridos
         R = COTIZACIONES_MAX_POR_NODO
         ss = [min(s + r * tau, smax) for r in range(R + 1)]
         oks = [ok_est & (x + base <= smax) for x in ss[:R]]        # (H, I, J) destino intermedio factible tras r rechazos
-        vuelve = [(s + (r + 1) * tau + f.T) <= smax for r in range(R)]                  # (H, I): si se pierde, aún puede volver
-        for d0 in range(7):
-            dw = (d0 + q) % 7
+        vuelve = [(s + (r + 1) * tau + fT) <= smax for r in range(R)]                  # (H, I): si se pierde, aún puede volver
+        for d0 in d0s:
+            dw = (d0 + q) % 7 if dia_tab is None else dia_tab(d0, q)
             Ad, Dd = tab["A"][dw], tab["D"][dw]                    # (I, S, J), (I, S)
             Rk_d, P_d = tab["Rk"][dw], tab["P"][dw]
             Es = [_sin_carga(V, d0, x, f, ok_rep, smax) for x in ss]                                   # (H, I)
@@ -358,8 +368,8 @@ def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo):
                 return B[..., 0].mean(dim=-1)
 
             h0 = 0
-            while h0 < N:
-                h1 = min(h0 + h_chunk, N)
+            while h0 < H:
+                h1 = min(h0 + h_chunk, H)
                 try:
                     V[d0, h0:h1, :, s] = intentos(h0, h1)
                     h0 = h1
@@ -473,8 +483,11 @@ def es_falta_de_memoria(e: BaseException) -> bool:
 
 def tabla_vigente(market, time_matrix, distance_arr, diesel_arr, S=UBDP_S, dt=UBDP_DT_HORAS,
                   seed=UBDP_SEED, path=None) -> bool:
-    """True si cargar_o_calcular_tabla no tendría nada que calcular: hay un .npz con la misma firma."""
-    path = path or tabla_path(market.num_nodes)
+    """True si cargar_o_calcular_tabla no tendría nada que calcular: hay un .npz con la misma firma, o las tablas son del generador
+    (B3 no lee la tabla V)."""
+    if market.fuente_tablas is not None:
+        return True
+    path = path or tabla_path(market.num_nodes, market)
     firma = _firma(market, time_matrix, distance_arr, diesel_arr, S, dt, seed)
     if os.path.exists(path):
         with np.load(path) as z:
@@ -489,8 +502,13 @@ def cargar_o_calcular_tabla(market, time_matrix, distance_arr, diesel_arr,
     """La tabla guardada si existe y coincide con los datos; si no, la calcula y la guarda.
 
     Devuelve None solo si el cálculo se quedó sin memoria o pasó de `max_horas` (None = sin tope): esta corrida sigue
-    sin B3 ("no tratable") y no se guarda nada."""
-    path = path or tabla_path(market.num_nodes)
+    sin B3 ("no tratable") y no se guarda nada.
+
+    Con las tablas del generador (`market.fuente_tablas`) no hay tabla que calcular: B3 planifica cada episodio y solo necesita la
+    rejilla de franjas (`RejillaDelPlan`)."""
+    if market.fuente_tablas is not None:
+        return RejillaDelPlan(dt)
+    path = path or tabla_path(market.num_nodes, market)
     firma = _firma(market, time_matrix, distance_arr, diesel_arr, S, dt, seed)
     if os.path.exists(path):
         with np.load(path) as z:
@@ -529,6 +547,7 @@ def main():
     """Calcula (o confirma) la tabla V de B3 de N nodos en un proceso aparte: antes de entrenar, o mientras se
     entrena en otra GPU (main.py lo lanza solo con CUDA_VISIBLE_DEVICES en la segunda GPU)."""
     import argparse
+    from mercado.fuente_generador import adjuntar_fuente
     from mercado.market_process import MarketProcess, asegurar_parametros
     from problem_data import load_matrices
     ap = argparse.ArgumentParser(description="Tabla V de B3 (DP con los intentos de cotización).")
@@ -539,7 +558,9 @@ def main():
     tm, _, _, dist, diesel, *_ = load_matrices(args.num_nodes)
     print(f"Dispositivo: {DEVICE}" + (f" ({torch.cuda.get_device_name(DEVICE)})" if DEVICE.type == "cuda" else ""),
           flush=True)
-    tabla = cargar_o_calcular_tabla(MarketProcess(args.num_nodes), tm, dist, diesel, max_horas=args.max_horas)
+    market = MarketProcess(args.num_nodes)
+    adjuntar_fuente(market)       # config.FUENTE_MERCADO / TABLAS_MERCADO: con las tablas del generador, otra tabla V
+    tabla = cargar_o_calcular_tabla(market, tm, dist, diesel, max_horas=args.max_horas)
     print("no tratable" if tabla is None else f"lista ({tabla.tiempo_calculo / 3600:.2f} h)")
     if DEVICE.type == "cuda":
         print(f"Memoria máxima de GPU: {torch.cuda.max_memory_allocated(DEVICE) / 2**30:.2f} GiB "

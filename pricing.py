@@ -132,31 +132,6 @@ def indice_nivel(u: float, u_niveles: np.ndarray = U_NIVELES_ARR) -> int:
     return int(idx[0])
 
 
-def nivel_regla(regla: str, precios: np.ndarray, dist, costo, a, b,
-                u_niveles: np.ndarray = U_NIVELES_ARR) -> np.ndarray:
-    """Nivel (índice en U_NIVELES) que cotiza una regla fija de precio.
-
-    precios : (..., K) USD/milla por nivel (`precios_niveles`).
-    dist, costo, a : broadcastables a precios.shape[:-1]. b : pendiente de la aceptación (escalar).
-    regla :
-      · "mediana"   — u = 0.5.
-      · "miope"     — argmax_k σ(a − b·x_k) · (p_k · dist − costo), con x_k = logit(u_k): optimiza contra el
-                      mercado solo el tramo actual, sin mirar el futuro.
-    Devuelve (...,) int64.
-    """
-    precios = np.asarray(precios, dtype=np.float64)
-    forma = precios.shape[:-1]
-    dist = np.broadcast_to(np.asarray(dist, dtype=np.float64), forma)
-    costo = np.broadcast_to(np.asarray(costo, dtype=np.float64), forma)
-    if regla == "mediana":
-        return np.full(forma, indice_nivel(0.5, u_niveles), dtype=np.int64)
-    if regla == "miope":
-        a = np.broadcast_to(np.asarray(a, dtype=np.float64), forma)
-        valor = prob_ganar(u_niveles, a[..., None], b) * (precios * dist[..., None] - costo[..., None])
-        return valor.argmax(axis=-1).astype(np.int64)
-    raise ValueError(f"regla de precio desconocida: {regla!r} (opciones: {REGLAS_PRECIO})")
-
-
 # ═════════════════════════════════════════════════════════════════════════════
 # Versiones en torch (entorno, features y entrenamiento en el dispositivo)
 # ═════════════════════════════════════════════════════════════════════════════
@@ -233,18 +208,3 @@ def lane_reward_t(rate: torch.Tensor, loads: torch.Tensor, distance: torch.Tenso
 def lane_cost_row(distance_row: np.ndarray, diesel_row: np.ndarray) -> np.ndarray:
     """Costo en USD de recorrer cada lane saliente (misma fórmula que problem_data.lane_reward); sirve con (N,) o (N, N)."""
     return distance_row * (diesel_row / MPG) + distance_row * MARGINAL_COST_SIN_DIESEL
-
-
-def percentil_historico(valor: float, serie: np.ndarray, cargas: np.ndarray = None) -> float:
-    """Percentil (0-100) de `valor` dentro de `serie` (fracción de la serie menor o igual al valor).
-
-    cargas : si se pasa, solo cuentan los días con carga (> 0): el histórico trae tarifa también en días
-        sin carga, que el camión nunca habría visto ofertada.
-    """
-    serie = np.asarray(serie, dtype=float)
-    ok = np.isfinite(serie)
-    if cargas is not None:
-        ok &= np.asarray(cargas) > 0
-    serie = serie[ok]
-    return float("nan") if serie.size == 0 else 100.0 * float(np.mean(serie <= valor))
-

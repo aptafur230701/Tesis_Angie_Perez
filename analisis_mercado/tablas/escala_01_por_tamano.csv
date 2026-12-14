@@ -1,0 +1,5 @@
+lanes,cargas por día p10,cargas por día mediana,cargas por día p90,desv. est. cargas (ent.),desv. est. cargas (sept.),desv. est. cargas (oct.),desv. est. tarifa (ent.),desv. est. tarifa (sept.),desv. est. tarifa (oct.)
+pequeñas,1,2,7,0.7406,0.7524,0.7748,0.1318,0.1621,0.1718
+medianas,1,6,19,0.792,0.7906,0.8228,0.1334,0.158,0.1711
+grandes,6,28,108,0.6278,0.6146,0.7036,0.1218,0.1502,0.1663
+todas,1,9,57,0.7173,0.7144,0.7721,0.1284,0.1566,0.1708

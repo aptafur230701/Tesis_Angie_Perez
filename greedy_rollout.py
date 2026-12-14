@@ -140,10 +140,6 @@ def greedy_rollout(
     start_nodes,                          # (B,) nodos de inicio
     entradas:   EntradasAgente,
     registrar:  bool     = False,         # True: guarda (P, B) por paso para armar rutas y detalle por arco
-    step_hook:  callable = None,          # fn(dict) invocada en cada paso ANTES de env.step, para inspeccionar la
-                                          # decisión sin alterarla. Claves: env, filas (índices de las filas
-                                          # activas) y, solo de esas filas, h_t, embeddings, masks, actions,
-                                          # opciones, feats
 ) -> GreedyResult:
     """Rollout greedy (argmax por nodo) vectorizado sobre un VectorRoutingEnv, en su dispositivo.
 
@@ -180,9 +176,6 @@ def greedy_rollout(
                 opciones = torch.full((B,), OPCION_VACIO, dtype=torch.long, device=dev)
                 actions[idx] = a_act
                 opciones[idx] = o_act
-                if step_hook is not None:
-                    step_hook(dict(env=env, filas=idx, h_t=h_t, embeddings=embeddings, masks=masks[idx],
-                                   actions=a_act, opciones=o_act, feats=feats))
 
                 rewards, terminated, masks = env.step(actions, opciones)
                 cotizo = active & env.last_cotizo

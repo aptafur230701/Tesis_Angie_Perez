@@ -40,7 +40,7 @@ una) lleven el reloj al día siguiente, el tablero no cambia hasta viajar, y tod
 (`current_day`, `current_dow`, `market_index`, `ltr_actual`, `cargas_hoy`, `margen_hoy`) es de ese mismo día. El
 reloj (`time_elapsed`) sí sigue corriendo para el tiempo restante y la factibilidad.
 El agente observa los precios por nivel (`precios_row`), las cargas y la aceptación (`ubicacion` a y `pendiente` b), nunca el
-competidor (`u_comp_row` existe solo para las métricas de evaluación y los tests).
+competidor (`u_comp_row` existe solo para los tests).
 `reward_rows` y `rate_row_obs` son el margen y el precio en la mediana de cada lane: lo observable.
 
 Terminación:
@@ -405,11 +405,15 @@ class VectorRoutingEnv:
     @property
     def current_dow(self) -> torch.Tensor:
         """(B,) día de la semana (lunes = 0) de la visita actual, sin recortar."""
-        return (self._tab["dow"][self._dia0] + self._avance_visita) % 7
+        return (self.start_dow + self._avance_visita) % 7
 
     @property
     def start_dow(self) -> torch.Tensor:
-        """(B,) día de la semana (lunes = 0) del día de salida de cada episodio."""
+        """(B,) día de la semana (lunes = 0) del día de salida de cada episodio. Con la fuente "generador" es el del
+        escenario (su primer día es el de salida); con "datos", el del día real de salida."""
+        mun = self._escenarios
+        if mun.dow is not None:
+            return mun.dow[self._esc, 0]
         return self._tab["dow"][self._dia0]
 
     @property
@@ -452,7 +456,11 @@ class VectorRoutingEnv:
 
     @property
     def market_index(self) -> torch.Tensor:
-        """(B, N) índice de mercado observado de todos los nodos el día de la visita actual."""
+        """(B, N) índice de mercado de todos los nodos el día de la visita actual: el observado ese día real con "datos"; con
+        "generador", el del escenario en ese día de su ventana."""
+        mun = self._escenarios
+        if mun.indice is not None:
+            return mun.indice[self._esc, self._dia() - self._dia0]
         return self._tab["indice"][self._dia()]
 
     @property

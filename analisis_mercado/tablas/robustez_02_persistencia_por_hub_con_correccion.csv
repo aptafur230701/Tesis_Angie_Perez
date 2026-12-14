@@ -1,0 +1,10 @@
+variable,periodo,hubs,mediana de la autocorrelación,hubs con rezago 1 > 0,"significativos (p < 0,05, sin corregir)",significativos con Holm,significativos y negativos con Holm
+Cargas salientes,entrenamiento,194,0.6663,194,194,194,0
+Cargas salientes,validacion,194,0.4618,193,148,90,0
+Cargas salientes,prueba,194,0.5953,193,188,178,0
+LTR,entrenamiento,194,0.2607,172,113,62,0
+LTR,validacion,194,0.0811,120,46,11,5
+LTR,prueba,194,0.1988,166,88,37,0
+Tarifa mediana (q2),entrenamiento,194,0.7227,194,194,190,0
+Tarifa mediana (q2),validacion,194,0.5037,192,165,128,0
+Tarifa mediana (q2),prueba,194,0.4968,192,167,130,0

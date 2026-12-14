@@ -1,0 +1,64 @@
+periodo,dow,factor,variable
+entrenamiento,0,1.526,Cargas salientes
+entrenamiento,1,1.493,Cargas salientes
+entrenamiento,2,1.351,Cargas salientes
+entrenamiento,3,1.151,Cargas salientes
+entrenamiento,4,0.9367,Cargas salientes
+entrenamiento,5,0.54,Cargas salientes
+entrenamiento,6,0.534,Cargas salientes
+prueba,0,1.559,Cargas salientes
+prueba,1,1.505,Cargas salientes
+prueba,2,1.394,Cargas salientes
+prueba,3,1.332,Cargas salientes
+prueba,4,1.13,Cargas salientes
+prueba,5,0.4753,Cargas salientes
+prueba,6,0.4609,Cargas salientes
+validacion,0,1.189,Cargas salientes
+validacion,1,1.373,Cargas salientes
+validacion,2,1.482,Cargas salientes
+validacion,3,1.302,Cargas salientes
+validacion,4,1.02,Cargas salientes
+validacion,5,0.5045,Cargas salientes
+validacion,6,0.5117,Cargas salientes
+entrenamiento,0,0.8371,LTR
+entrenamiento,1,1.118,LTR
+entrenamiento,2,1.193,LTR
+entrenamiento,3,1.315,LTR
+entrenamiento,4,0.9703,LTR
+entrenamiento,5,0.8591,LTR
+entrenamiento,6,0.8314,LTR
+prueba,0,0.8717,LTR
+prueba,1,0.8648,LTR
+prueba,2,1.065,LTR
+prueba,3,1.127,LTR
+prueba,4,1.206,LTR
+prueba,5,0.9808,LTR
+prueba,6,0.8711,LTR
+validacion,0,0.9556,LTR
+validacion,1,0.9961,LTR
+validacion,2,1.142,LTR
+validacion,3,1.363,LTR
+validacion,4,0.7816,LTR
+validacion,5,0.9248,LTR
+validacion,6,0.9071,LTR
+entrenamiento,0,0.9901,Tarifa mediana (q2)
+entrenamiento,1,1.005,Tarifa mediana (q2)
+entrenamiento,2,1.005,Tarifa mediana (q2)
+entrenamiento,3,0.99,Tarifa mediana (q2)
+entrenamiento,4,0.9863,Tarifa mediana (q2)
+entrenamiento,5,1.012,Tarifa mediana (q2)
+entrenamiento,6,1.013,Tarifa mediana (q2)
+prueba,0,0.9953,Tarifa mediana (q2)
+prueba,1,1.009,Tarifa mediana (q2)
+prueba,2,1.003,Tarifa mediana (q2)
+prueba,3,0.9786,Tarifa mediana (q2)
+prueba,4,0.9748,Tarifa mediana (q2)
+prueba,5,1.024,Tarifa mediana (q2)
+prueba,6,1.023,Tarifa mediana (q2)
+validacion,0,0.993,Tarifa mediana (q2)
+validacion,1,0.9984,Tarifa mediana (q2)
+validacion,2,0.995,Tarifa mediana (q2)
+validacion,3,0.9887,Tarifa mediana (q2)
+validacion,4,0.9915,Tarifa mediana (q2)
+validacion,5,1.018,Tarifa mediana (q2)
+validacion,6,1.018,Tarifa mediana (q2)

@@ -19,7 +19,6 @@ Volver a correrlo reentrena todo y reemplaza sus resultados.
 """
 
 import os
-import subprocess
 import sys
 import threading
 

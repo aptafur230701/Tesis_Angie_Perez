@@ -1,0 +1,55 @@
+par,tipo,periodo,Spearman
+Cargas - LTR,conjunta (todos los hub-días),entrenamiento,0.768
+Cargas - Camiones,conjunta (todos los hub-días),entrenamiento,0.5026
+LTR - Camiones,conjunta (todos los hub-días),entrenamiento,-0.08686
+Cargas - Tarifa,conjunta (todos los hub-días),entrenamiento,0.4613
+LTR - Tarifa,conjunta (todos los hub-días),entrenamiento,0.4177
+Camiones - Tarifa,conjunta (todos los hub-días),entrenamiento,0.1319
+Cargas - LTR,entre hubs (promedio del hub),entrenamiento,0.9061
+Cargas - Camiones,entre hubs (promedio del hub),entrenamiento,0.4593
+LTR - Camiones,entre hubs (promedio del hub),entrenamiento,0.1165
+Cargas - Tarifa,entre hubs (promedio del hub),entrenamiento,0.5985
+LTR - Tarifa,entre hubs (promedio del hub),entrenamiento,0.5768
+Camiones - Tarifa,entre hubs (promedio del hub),entrenamiento,0.1863
+Cargas - LTR,dentro del hub (día a día),entrenamiento,-0.0464
+Cargas - Camiones,dentro del hub (día a día),entrenamiento,0.7745
+LTR - Camiones,dentro del hub (día a día),entrenamiento,-0.6092
+Cargas - Tarifa,dentro del hub (día a día),entrenamiento,0.2228
+LTR - Tarifa,dentro del hub (día a día),entrenamiento,-0.04635
+Camiones - Tarifa,dentro del hub (día a día),entrenamiento,0.2027
+Cargas - LTR,conjunta (todos los hub-días),validacion,0.7085
+Cargas - Camiones,conjunta (todos los hub-días),validacion,0.445
+LTR - Camiones,conjunta (todos los hub-días),validacion,-0.2391
+Cargas - Tarifa,conjunta (todos los hub-días),validacion,0.3825
+LTR - Tarifa,conjunta (todos los hub-días),validacion,0.1525
+Camiones - Tarifa,conjunta (todos los hub-días),validacion,0.3115
+Cargas - LTR,entre hubs (promedio del hub),validacion,0.8145
+Cargas - Camiones,entre hubs (promedio del hub),validacion,0.4318
+LTR - Camiones,entre hubs (promedio del hub),validacion,-0.08443
+Cargas - Tarifa,entre hubs (promedio del hub),validacion,0.465
+LTR - Tarifa,entre hubs (promedio del hub),validacion,0.1798
+Camiones - Tarifa,entre hubs (promedio del hub),validacion,0.4991
+Cargas - LTR,dentro del hub (día a día),validacion,-0.1017
+Cargas - Camiones,dentro del hub (día a día),validacion,0.5615
+LTR - Camiones,dentro del hub (día a día),validacion,-0.8442
+Cargas - Tarifa,dentro del hub (día a día),validacion,-0.06798
+LTR - Tarifa,dentro del hub (día a día),validacion,0.005705
+Camiones - Tarifa,dentro del hub (día a día),validacion,-0.03416
+Cargas - LTR,conjunta (todos los hub-días),prueba,0.7496
+Cargas - Camiones,conjunta (todos los hub-días),prueba,0.5402
+LTR - Camiones,conjunta (todos los hub-días),prueba,-0.06864
+Cargas - Tarifa,conjunta (todos los hub-días),prueba,0.273
+LTR - Tarifa,conjunta (todos los hub-días),prueba,0.255
+Camiones - Tarifa,conjunta (todos los hub-días),prueba,0.08312
+Cargas - LTR,entre hubs (promedio del hub),prueba,0.8846
+Cargas - Camiones,entre hubs (promedio del hub),prueba,0.4922
+LTR - Camiones,entre hubs (promedio del hub),prueba,0.1054
+Cargas - Tarifa,entre hubs (promedio del hub),prueba,0.3922
+LTR - Tarifa,entre hubs (promedio del hub),prueba,0.3216
+Camiones - Tarifa,entre hubs (promedio del hub),prueba,0.2249
+Cargas - LTR,dentro del hub (día a día),prueba,-0.1065
+Cargas - Camiones,dentro del hub (día a día),prueba,0.7446
+LTR - Camiones,dentro del hub (día a día),prueba,-0.6883
+Cargas - Tarifa,dentro del hub (día a día),prueba,-0.09562
+LTR - Tarifa,dentro del hub (día a día),prueba,0.0113
+Camiones - Tarifa,dentro del hub (día a día),prueba,-0.07099

@@ -101,7 +101,6 @@ Las funciones build_*_batch arman las entradas con tensores de torch en el dispo
 servidor), sin loops sobre B ni N: el estado del entorno nunca pasa por la CPU.
 """
 
-import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

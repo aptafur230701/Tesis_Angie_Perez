@@ -1,0 +1,19 @@
+serie,periodo,rezago,acf,ic_inf,ic_sup
+tarifa real (pesos del día),entrenamiento,1,0.7067,0.6569,0.7561
+tarifa real (pesos del día),entrenamiento,2,0.5416,0.4732,0.6062
+tarifa real (pesos del día),entrenamiento,3,0.4519,0.3696,0.5163
+tarifa real (pesos del día),validacion,1,0.4845,0.3913,0.5192
+tarifa real (pesos del día),validacion,2,0.1945,0.06821,0.2358
+tarifa real (pesos del día),validacion,3,0.04545,-0.05002,0.07059
+tarifa real (pesos del día),prueba,1,0.49,0.4447,0.5429
+tarifa real (pesos del día),prueba,2,0.166,0.05313,0.2498
+tarifa real (pesos del día),prueba,3,0.0646,-0.05757,0.1551
+tarifa con mezcla fija de lanes,entrenamiento,1,0.7667,0.7177,0.8206
+tarifa con mezcla fija de lanes,entrenamiento,2,0.6302,0.5615,0.7052
+tarifa con mezcla fija de lanes,entrenamiento,3,0.5468,0.4641,0.6326
+tarifa con mezcla fija de lanes,validacion,1,0.5398,0.4596,0.5644
+tarifa con mezcla fija de lanes,validacion,2,0.2499,0.09297,0.2985
+tarifa con mezcla fija de lanes,validacion,3,0.03911,-0.1414,0.09934
+tarifa con mezcla fija de lanes,prueba,1,0.5413,0.4699,0.5892
+tarifa con mezcla fija de lanes,prueba,2,0.219,0.1063,0.2871
+tarifa con mezcla fija de lanes,prueba,3,0.08701,-0.04746,0.1806

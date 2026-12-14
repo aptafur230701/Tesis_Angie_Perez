@@ -326,7 +326,7 @@ class ValidacionSimulada:
         dis = disenar_escenarios(num_nodes, M, market_process, periodo="val", semilla=MARKET_SEED_VAL)
         self.M = M
         g = torch.Generator(device=env.device).manual_seed(MARKET_SEED_VAL)
-        self.escenarios = market_process.sortear_escenarios(dis["start_day"], MARKET_DIAS_EPISODIO, dis["dia_max"], g)
+        self.escenarios = market_process.episodios("val", dis["start_day"], MARKET_DIAS_EPISODIO, dis["dia_max"], g)
         self.nodos = dis["nodo"]
         self.env, self.entradas = env, entradas
 
@@ -643,7 +643,6 @@ def run_am_training(
     delta_params = list(agent.decoder.precio.delta.parameters())
     ids_delta = {id(p) for p in delta_params}
     actor_params = [p for p in agent.parameters() if id(p) not in ids_delta]
-    regresion_params = list(critic.parameters()) + delta_params
     # fused: un solo kernel por paso del optimizador en la GPU (mismo algoritmo; en CPU no aplica).
     fused = DEVICE.type == "cuda"
     actor_optimizer  = torch.optim.AdamW(actor_params, lr=lr, weight_decay=PPO_WEIGHT_DECAY, fused=fused)
@@ -863,8 +862,8 @@ def run_am_training(
                 start_nodes = np.concatenate([start_nodes, np.random.choice(num_nodes, size=B % num_nodes, replace=False)])
             start_nodes = np.random.permutation(start_nodes).astype(np.int64)
             start_days = (TRAIN_START + np.random.randint(0, n_salida, size=B)).astype(np.int64)
-            escenarios = market_process.sortear_escenarios(start_days, MARKET_DIAS_EPISODIO, ultimo_dia, gen_escenarios,
-                                                           salida=escenarios)
+            escenarios = market_process.episodios("train", start_days, MARKET_DIAS_EPISODIO, ultimo_dia, gen_escenarios,
+                                                  salida=escenarios)
             if recursos is not None:
                 recursos.escenarios = escenarios
 

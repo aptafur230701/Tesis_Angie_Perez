@@ -1,0 +1,34 @@
+bloque,cifra,estimada,informe,nota
+patrón semanal,factor del lunes,1.5257,1.526,"informe: factor por periodo, patron_semanal_02"
+patrón semanal,factor del domingo,0.534,0.534,
+hub,hubs,194,,
+dependencia,"cargas: correlación media en < 250, misma región (ajustada)",0.60035,0.657,observada en los mismos pares: 0.657
+dependencia,"cargas: correlación media en 250-500, misma región (ajustada)",0.45694,0.4128,observada en los mismos pares: 0.413
+dependencia,"cargas: correlación media en 250-500, otra región (ajustada)",0.44579,0.383,observada en los mismos pares: 0.383
+dependencia,"cargas: correlación media en 500-1.000, misma región (ajustada)",0.32918,0.3049,observada en los mismos pares: 0.305
+dependencia,"cargas: correlación media en 500-1.000, otra región (ajustada)",0.30992,0.3541,observada en los mismos pares: 0.354
+dependencia,"cargas: correlación media en 1.000-1.500, misma región (ajustada)",0.24943,0.2238,observada en los mismos pares: 0.224
+dependencia,"cargas: correlación media en 1.000-1.500, otra región (ajustada)",0.23995,0.2427,observada en los mismos pares: 0.243
+dependencia,"cargas: correlación media en 1.500-2.000, otra región (ajustada)",0.21291,0.2023,observada en los mismos pares: 0.202
+dependencia,"cargas: correlación media en > 2.000, otra región (ajustada)",0.20258,0.1964,observada en los mismos pares: 0.196
+dependencia,cargas: correlación media dentro de la región (ajustada),0.40246,,observada: 0.383
+dependencia,"tarifa: correlación media en < 250, misma región (ajustada)",0.58927,0.6293,observada en los mismos pares: 0.629
+dependencia,"tarifa: correlación media en 250-500, misma región (ajustada)",0.37754,0.3602,observada en los mismos pares: 0.360
+dependencia,"tarifa: correlación media en 250-500, otra región (ajustada)",0.36358,0.3255,observada en los mismos pares: 0.326
+dependencia,"tarifa: correlación media en 500-1.000, misma región (ajustada)",0.2493,0.1928,observada en los mismos pares: 0.193
+dependencia,"tarifa: correlación media en 500-1.000, otra región (ajustada)",0.23541,0.2934,observada en los mismos pares: 0.293
+dependencia,"tarifa: correlación media en 1.000-1.500, misma región (ajustada)",0.20098,0.1286,observada en los mismos pares: 0.129
+dependencia,"tarifa: correlación media en 1.000-1.500, otra región (ajustada)",0.1978,0.186,observada en los mismos pares: 0.186
+dependencia,"tarifa: correlación media en 1.500-2.000, otra región (ajustada)",0.19087,0.1826,observada en los mismos pares: 0.183
+dependencia,"tarifa: correlación media en > 2.000, otra región (ajustada)",0.18972,0.2062,observada en los mismos pares: 0.206
+dependencia,tarifa: correlación media dentro de la región (ajustada),0.33485,,observada: 0.303
+lanes,lanes con al menos un día con cargas en entrenamiento,35392,35392,elasticidad del informe: lanes de entrenamiento
+lanes,lanes con 20 días o más,28632,,
+lanes,elasticidad de tarifa a la distancia (sin efecto fijo),-0.24616,-0.2462,"informe: espacial_06, entrenamiento"
+lanes,elasticidad de tarifa con efecto de origen y de destino,-0.23822,,
+lanes,"tarifa: R² fuera de muestra del modelo de respaldo (origen + destino + distancia), lanes con 20 días o más",0.85226,,
+lanes,tarifa: R² fuera de muestra solo con la distancia,0.45273,,
+lanes,elasticidad de cargas a la distancia (sin efecto fijo),-0.70447,,
+lanes,elasticidad de cargas con efecto de origen y de destino,-0.65076,,
+lanes,"cargas: R² fuera de muestra del modelo de respaldo (origen + destino + distancia), lanes con 20 días o más",0.82369,,
+lanes,cargas: R² fuera de muestra solo con la distancia,0.07772,,

@@ -1,0 +1,35 @@
+métrica,grupo,entrenamiento_min,entrenamiento_max,septiembre,octubre,base_mediana,base_pasa,alterna_mediana,alterna_pasa
+"1 memoria de un día, cargas (hub)",global,0.5034,0.638,0.4546,0.5982,0.5333,True,0.5588,True
+2 autocorrelación de cargas a 2 días,global,0.06944,0.3196,0.2726,0.308,0.2453,False,0.3081,True
+2 autocorrelación de cargas a 3 días,global,-0.1698,0.1253,0.07845,0.2405,0.08512,True,0.1312,True
+"3 memoria de un día, tarifa (hub)",global,0.5154,0.6345,0.4845,0.4946,0.576,False,0.4855,True
+5 factor semanal de las cargas,lunes,1.377,1.54,1.189,1.534,1.495,True,1.459,True
+5 factor semanal de las cargas,domingo,0.5157,0.5533,0.5117,0.4535,0.5191,True,0.5402,False
+7 correlación según distancia (cargas),misma región < 250,0.5518,0.7647,0.7655,0.7642,0.6406,False,0.7504,False
+7 correlación según distancia (cargas),otra región 500-1.000,0.1178,0.4695,0.5815,0.5149,0.2395,False,0.5452,True
+7 correlación según distancia (cargas),otra región > 2.000,0.03355,0.2099,0.5393,0.418,0.1101,False,0.433,True
+7 correlación según distancia (tarifa),misma región < 250,0.5631,0.6751,0.5054,0.5822,0.5299,True,0.5145,True
+7 correlación según distancia (tarifa),otra región 500-1.000,0.2409,0.4637,0.04748,0.212,0.2873,False,0.1409,True
+7 correlación según distancia (tarifa),otra región > 2.000,0.1433,0.4101,-0.006344,-0.02064,0.2115,False,0.04097,False
+8 elasticidad de la tarifa a la distancia,entre lanes,-0.2664,-0.2511,-0.2112,-0.2051,-0.2525,False,-0.2538,False
+9 desbalance: Spearman con el entrenamiento real,hubs,0.9054,0.9802,0.8349,0.8062,0.9661,False,0.97,False
+10 ida y vuelta: cociente mediano,pareja-días,1.295,1.348,1.448,1.447,1.32,False,1.32,False
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,83.34,87.32,94.17,92.96,84.26,False,82.72,False
+"L memoria de un día por lane, cargas",todas las lanes,0.3535,0.4099,0.352,0.366,0.3979,False,0.4028,False
+"L memoria de un día por lane, cargas",solo el componente propio,0.2843,0.3556,0.333,0.2945,0.3401,False,0.3343,True
+"L reparto de la varianza de la lane, cargas",propia de la lane,75.1,81.34,75.32,70.92,76.12,False,75.93,True
+"L memoria de un día por lane, tarifa",todas las lanes,0.4549,0.58,0.4207,0.3811,0.5061,False,0.396,True
+"L memoria de un día por lane, tarifa",solo el componente propio,0.4231,0.4891,0.3743,0.3502,0.4691,False,0.3632,True
+"L reparto de la varianza de la lane, tarifa",propia de la lane,71.93,81.63,63.78,61.41,78.97,False,77.35,False
+L presencia: con cargas hoy si tuvo ayer (%),todas,90.91,92.22,91.57,90.89,91.61,True,91.61,True
+L presencia: con cargas hoy si no tuvo ayer (%),todas,30.48,39.93,31.12,34.29,37.52,False,37.52,False
+L presencia: % de lanes con cargas por día de la semana,lunes,83.77,89.14,81.83,85.54,87.49,False,87.51,False
+L presencia: % de lanes con cargas por día de la semana,domingo,66.56,74.25,67.58,66.55,71.71,False,71.75,False
+S1 mediana del cociente respecto a q2 (%),mínimo,-28.94,-26.63,-34.46,-33.49,-27.57,False,-28.99,False
+S1 mediana del cociente respecto a q2 (%),q1,-8.817,-8.658,-9.877,-9.868,-8.645,False,-9.18,False
+S1 mediana del cociente respecto a q2 (%),q3,7.381,8.516,9.013,8.196,8.169,True,7.55,False
+S1 mediana del cociente respecto a q2 (%),p90,15.94,18.23,19.21,17.48,17.51,True,16.47,False
+S1 mediana del cociente respecto a q2 (%),máximo,31.76,35.93,39.58,36.24,33.83,False,32.35,False
+S1 mediana del cociente respecto a q2 (%),media,-0.7418,0.04269,-0.1631,-0.542,-0.1136,False,-0.7318,False
+S3 correlación con el residuo de q2,mínimo,-0.4241,-0.3751,-0.4199,-0.4554,-0.3907,False,-0.4039,False
+S3 correlación con el residuo de q2,máximo,-0.2716,-0.2285,-0.3658,-0.3758,-0.2517,False,-0.2613,False

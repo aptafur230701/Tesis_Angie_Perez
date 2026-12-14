@@ -1,0 +1,6 @@
+config,entropia_destino_inicio,entropia_destino_fin,entropia_precio_inicio,entropia_precio_fin,lr_inicio,lr_fin
+expl_actual,0.013954,0.0117046,0.0712957,0.030753,0.000279015,5.5803e-05
+expl_annealing_fuerte,0.05,0.001,0.15,0.005,0.000279015,5.5803e-05
+expl_sin_entropia,0.0,0.0,0.0,0.0,0.000279015,5.5803e-05
+expl_lr_bajo,0.013954,0.0117046,0.0712957,0.030753,9.3005e-05,1.8601e-05
+expl_lr_alto,0.013954,0.0117046,0.0712957,0.030753,0.000837045,0.000167409

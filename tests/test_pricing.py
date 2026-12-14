@@ -6,7 +6,7 @@ Modelo de mercado de la cotización (pricing.py):
   · aceptación logística P(ganar | u) = σ(a − b·logit(u)): cotas de a(LTR)
   · el sorteo del competidor u_comp = σ((logit(U) + a)/b) reproduce P(ganar) por frecuencia
   · niveles en los cuantiles, monótonos
-  · reglas fijas: mediana y miope; la recursión de reintentos
+  · la recursión de reintentos
   · las versiones en torch (entorno, features y DP en el dispositivo) dan lo mismo que las de numpy
 """
 
@@ -19,7 +19,7 @@ from config import (
 )
 from pricing import (
     LTR_MIN, N_NIVELES, U_NIVELES_ARR, gana, interp_cuantiles, interp_cuantiles_t, lane_cost_row,
-    lane_cost_t, lane_reward_t, nivel_regla, percentil_competidor, percentil_competidor_t,
+    lane_cost_t, lane_reward_t, percentil_competidor, percentil_competidor_t,
     precios_niveles, prob_ganar, prob_ganar_t, ubicacion_aceptacion, ubicacion_aceptacion_t, valor_reintentos,
     valor_reintentos_t,
 )
@@ -34,14 +34,14 @@ def cuantiles():
 # ── Aceptación logística ─────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("a,b", [(-1.1, 1.2), (1.5, 0.8)])
-def test_el_sorteo_del_competidor_reproduce_prob_ganar(a, b):
+def test_sorteo_del_competidor_reproduce_prob_ganar(a, b):
     U = np.random.default_rng(1).random(2_000_000)
     u_comp = percentil_competidor(U, a, b)
     for u in U_NIVELES:
         assert abs(gana(u, u_comp).mean() - float(prob_ganar(u, a, b))) < 0.002
 
 
-def test_ubicacion_respeta_cotas_y_crece_con_el_ltr():
+def test_ubicacion_de_la_aceptacion_respeta_cotas_y_crece_con_el_ltr():
     ref = 25.0
     ltr = np.array([0.5, 2.0, 10.0, 25.0, 100.0, 1e4])
     a = ubicacion_aceptacion(ltr, ref, ACEPTACION_A0, ACEPTACION_GAMMA)
@@ -56,7 +56,7 @@ def test_ubicacion_respeta_cotas_y_crece_con_el_ltr():
 
 # ── Niveles de precio ────────────────────────────────────────────────────────
 
-def test_niveles_en_los_cuantiles(cuantiles):
+def test_niveles_de_precio_caen_en_los_cuantiles(cuantiles):
     p = precios_niveles(cuantiles)
     assert p.shape == (N_NIVELES,) and np.all(np.diff(p) >= 0)
     assert 2.0 < p[0] < 3.0                                            # u = 0.1 → entre min y q1
@@ -67,28 +67,7 @@ def test_niveles_en_los_cuantiles(cuantiles):
     np.testing.assert_allclose(p2[1], 2 * p)
 
 
-# ── Reglas fijas ─────────────────────────────────────────────────────────────
-
-def test_regla_mediana_y_reglas_desconocidas(cuantiles):
-    p = precios_niveles(cuantiles)
-    a, b = ACEPTACION_A0, ACEPTACION_B
-    assert U_NIVELES[int(nivel_regla("mediana", p, 500.0, 1500.0, a, b))] == 0.5
-    with pytest.raises(ValueError):                                                    # regla desconocida
-        nivel_regla("be_margen", p, 500.0, 1500.0, a, b)
-
-
-def test_regla_miope_es_el_mejor_valor_esperado_del_tramo(cuantiles):
-    p = precios_niveles(cuantiles)
-    a, b = ACEPTACION_A0, ACEPTACION_B
-    valor = [prob_ganar(u, a, b) * (p[k] * 600.0 - 600.0 * 2.9) for k, u in enumerate(U_NIVELES)]
-    assert int(nivel_regla("miope", p, 600.0, 600.0 * 2.9, a, b)) == int(np.argmax(valor))
-    # más difícil ganar (a menor) ⇒ la regla cotiza igual o más bajo
-    assert int(nivel_regla("miope", p, 600.0, 1700.0, -4.0, b)) <= int(nivel_regla("miope", p, 600.0, 1700.0, 3.0, b))
-    with pytest.raises(ValueError):
-        nivel_regla("otra", p, 500.0, 1500.0, a, b)
-
-
-def test_valor_reintentos_es_la_recursion_y_sube_con_los_intentos():
+def test_valor_con_reintentos_sigue_la_recursion_y_crece_con_los_intentos():
     P = prob_ganar(U_NIVELES_ARR, ACEPTACION_A0, ACEPTACION_B)
     margen = -50.0 + 300.0 * U_NIVELES_ARR
     for base in (0.0, -900.0):
@@ -104,7 +83,7 @@ def test_valor_reintentos_es_la_recursion_y_sube_con_los_intentos():
 
 # ── torch = numpy ────────────────────────────────────────────────────────────
 
-def test_versiones_torch_coinciden_con_numpy():
+def test_version_torch_coincide_con_numpy():
     rng = np.random.default_rng(3)
     ltr = np.random.default_rng(2).uniform(0.0, 120.0, 200)
     a0_t, g_t = torch.tensor(-1.1, dtype=torch.float64), torch.tensor(0.9, dtype=torch.float64)

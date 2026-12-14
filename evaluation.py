@@ -44,11 +44,13 @@ import pandas as pd
 from config import (
     DEVICE, MAX_DURATION, MARKET_DIAS_EPISODIO,
     MARKET_SEED_EVAL, MARKET_M_EVAL_WORLDS, REGLA_PRECIO_BASELINES, REPOSICION_MAX_MILLAS, UBIM_DT_HORAS,
-    REWARD_SCALE_FACTOR,
+    REWARD_SCALE_FACTOR, get_val_worlds, get_test_worlds,
 )
 from baselines.politicas import (
     ObsLote, PoliticaB1, PoliticaB2, PoliticaB3, calcular_ev_esperado, cotizar_regla,
 )
+from baselines.b3_memoria import PoliticaB3Memoria
+from baselines.pronostico_mercado import ModeloPronostico, cargar_o_ajustar_pronostico
 from greedy_rollout import EntradasAgente, construir_features, contexto_agente
 from model.encoder import COT_COLS
 from pricing import REGLAS_PRECIO, U_NIVELES_ARR, N_NIVELES, prob_ganar, prob_ganar_t, ubicacion_aceptacion_t, precios_niveles_t
@@ -71,10 +73,6 @@ NOMBRE = {
     "B2": "B2 · Plan con promedios",
     "B3": "B3 · Programación dinámica",
     "UB-IM": "Máximo teórico (información del mercado)",
-}
-_PRECIO_REGLA = {
-    "mediana": "Siempre la tarifa mediana publicada del día",
-    "miope": _PRECIO_TRAMO,
 }
 DECISION = {
     "DRL": ("El DRL, pensando en todo el ciclo", "El DRL, según el mercado del día"),
@@ -129,7 +127,7 @@ class PoliticaBaseline:
         self.precio = "regla"
 
     def decidir(self, env, masks, activo) -> tuple:
-        return self.p.decidir(ObsLote.del_entorno(env, masks), activo)
+        return self.p.decidir(ObsLote.del_entorno(env, masks, con_mercado=getattr(self.p, "usa_mercado", False)), activo)
 
 
 class PoliticaDRL:
@@ -152,10 +150,13 @@ class PoliticaDRL:
             h_t, emb = contexto_agente(c.agent, feats)
             cot = feats["node_feats"][..., COT_COLS]
             a, o = c.agent.decoder.greedy_cotizacion(h_t, emb, masks, feats["opciones"], cot)
-        if self.precio != "drl":
+        if self.precio == "dp":
+            b3 = c.politicas["B3"]
+            obs = ObsLote.del_entorno(env, masks, con_mercado=getattr(b3, "usa_mercado", False))
+            o = b3.precio_en(obs, a, activo)
+        elif self.precio != "drl":
             obs = ObsLote.del_entorno(env, masks)
-            o = (c.politicas["B3"].precio_en(obs, a) if self.precio == "dp"
-                 else cotizar_regla(obs, a, c.politicas["B1"]._est(env.device), self.precio))
+            o = cotizar_regla(obs, a, c.politicas["B1"]._est(env.device), self.precio)
         return a, o
 
 
@@ -258,7 +259,6 @@ def _metricas_episodio(b, log, casa, sin_salida, duracion, ms, distance_arr) -> 
             if gano:
                 millas_carg += d_ia
                 n_cargas += 1
-                p = float(L["precio"][b])
                 if raw < 0:                               # ganó por debajo del costo de la lane
                     n_bajo_be += 1
         if L["term"][b]:
@@ -326,7 +326,13 @@ class ContextoEval:
         self.politicas = {"B1": b1, "B2": b2}
         self.tiempos = {}                               # {baseline: columnas de tiempo de sus filas} y "UB-IM"
         if tabla is not None:                      # None: la DP es "no tratable" ⇒ sin B3
-            self.politicas["B3"] = PoliticaB3(tabla, self.T, distance_arr, diesel_arr)
+            if market.fuente_tablas is None:       # días reales: no hay banco del que estimar un pronóstico, B3 es el de la tabla global
+                self.politicas["B3"] = PoliticaB3(tabla, self.T, distance_arr, diesel_arr)
+            else:                                  # tablas del generador: B3 lee el estado del mercado y planifica cada episodio
+                t0 = time.perf_counter()
+                modelo = ModeloPronostico(cargar_o_ajustar_pronostico(market), market.tablas)
+                self.politicas["B3"] = PoliticaB3Memoria(tabla, market, self.T, distance_arr, diesel_arr, modelo,
+                                                         tiempo_prep=time.perf_counter() - t0)
         self.baselines = tuple(b for b in _BASELINES if b in self.politicas)
 
     def entradas(self, env) -> EntradasAgente:
@@ -379,11 +385,23 @@ def disenar_escenarios(num_nodes: int, M: int, market, periodo: str = "test",
     return dict(nodo=nodos.astype(np.int64), dow=dows.astype(np.int64), start_day=inicio, dia_max=fin - 1)
 
 
-def escenarios_eval(market, dia0_abs, dia_max_abs: int, semilla: int):
+def mundos_de_evaluacion(market, periodo: str = "test") -> int:
+    """M, el número de escenarios de evaluación del `periodo`: con "datos", MARKET_M_EVAL_WORLDS; con "generador", los del banco del
+    período para este tamaño de red (get_val_worlds o get_test_worlds, y en la prueba como mucho MARKET_M_EVAL_WORLDS): no se pueden pedir
+    más episodios que escenarios."""
+    if market.fuente is None:
+        return MARKET_M_EVAL_WORLDS
+    if periodo == "val":
+        return get_val_worlds(market.num_nodes)
+    return min(get_test_worlds(market.num_nodes), MARKET_M_EVAL_WORLDS)
+
+
+def escenarios_eval(market, dia0_abs, dia_max_abs: int, semilla: int, periodo: str = "test"):
     """Los escenarios simulados de los episodios (uno por día de salida `dia0_abs`): cargas y competidores del
-    proceso, sorteados en el dispositivo con `semilla`. Ningún día pasa de `dia_max_abs` (el fin del período)."""
+    proceso, sorteados en el dispositivo con `semilla`. Ningún día pasa de `dia_max_abs` (el fin del período).
+    `periodo` ("val" o "test") solo cuenta con la fuente "generador": decide de qué banco salen los escenarios."""
     g = torch.Generator(device=DEVICE).manual_seed(int(semilla))
-    return market.sortear_escenarios(np.asarray(dia0_abs), MARKET_DIAS_EPISODIO, dia_max_abs, g)
+    return market.episodios(periodo, np.asarray(dia0_abs), MARKET_DIAS_EPISODIO, dia_max_abs, g)
 
 
 # ── UB-IM ─────────────────────────────────────────────────────
@@ -396,7 +414,6 @@ def escenarios_ub_im(market, escenarios) -> tuple:
     tab = market.tensores(escenarios.loads.device)
     dev = escenarios.loads.device
     D = escenarios.loads.shape[1]
-    dias = (escenarios.dia0.to(dev)[:, None] + torch.arange(D, device=dev)[None, :]).clamp(max=escenarios.dia_max)   # (M, D)
     u_niv = torch.as_tensor(U_NIVELES_ARR, dtype=torch.float64, device=dev)
     precios = precios_niveles_t(escenarios.cuant[:, :D].double(), u_niv, tab["pct"])             # (M, D, N, N, K)
     a = ubicacion_aceptacion_t(escenarios.ltr, tab["ltr_ref"], tab["a0"], tab["gamma"])           # (M, D, N)
@@ -483,7 +500,9 @@ def _firma_cache(ctx, *partes) -> str:
     sortean con el generador del dispositivo). Si cambia algo de eso, el caché no se reutiliza."""
     h = hashlib.sha1(ctx.market.firma_params().encode())
     h.update(np.ascontiguousarray(ctx.ev).tobytes())
-    if ctx.tabla is None:
+    if isinstance(ctx.politicas.get("B3"), PoliticaB3Memoria):      # en modo "datos" no se añade nada: la huella no cambia
+        h.update(ctx.politicas["B3"].firma_memoria().encode())       # B3 con memoria no lee la tabla V: su huella es la del plan
+    elif ctx.tabla is None:
         h.update(b"dp no tratable")
     else:
         h.update(np.ascontiguousarray(ctx.tabla.V).tobytes())
@@ -562,6 +581,15 @@ class _Casos:
         self.M = len(nodos)
         self.escenarios = escenarios
 
+    @classmethod
+    def desde_diseno(cls, dis: dict, escenarios) -> "_Casos":
+        """Los casos de `disenar_escenarios` con sus escenarios. Con la fuente "generador" el día de la semana de la salida es el
+        del escenario (el diseño se hizo sobre días reales) y no hay día absoluto: dia0 = -1."""
+        if escenarios.dow is None:
+            return cls(dis["nodo"], dis["start_day"], dis["dow"], escenarios)
+        return cls(dis["nodo"], np.full(len(dis["nodo"]), -1, dtype=np.int64),
+                   escenarios.dow[:, 0].cpu().numpy().astype(np.int64), escenarios)
+
     def filas(self, modo, metodo, res, cota, tiempos: dict = None) -> list:
         """Filas del DataFrame para los resultados `res` (lista del lote) de `metodo`; cota[m] = ub_im. `tiempos`:
         valores de _COLS_TIEMPO del método (iguales en todas sus filas; así sobreviven al caché y van al CSV)."""
@@ -572,9 +600,13 @@ class _Casos:
 
 def _calentar(politica, env, casos) -> None:
     """Una decisión que se descarta, antes de medir: lo que se arma en la primera llamada (matrices en el dispositivo,
-    kernels, entradas del agente) no entra en el tiempo de evaluación ni en los ms por decisión."""
+    kernels, entradas del agente) no entra en el tiempo de evaluación ni en los ms por decisión. Solo con la primera fila activa:
+    las políticas deciden de todas formas para todo el lote, y B3 con memoria no paga el plan de las demás."""
     masks = env.reset(casos.escenarios, casos.nodos)
-    politica.decidir(env, masks, env.active.clone())
+    activo = torch.zeros_like(env.active)
+    if bool(env.active.any()):
+        activo[torch.nonzero(env.active)[0, 0]] = True
+    politica.decidir(env, masks, activo)
     _sync()
 
 
@@ -592,7 +624,8 @@ def _correr_baselines(ctx, casos, modo, nombres=None, verbose=True) -> dict:
             _sync()
             prep = ctx.t_init_b2 + time.perf_counter() - t0
         elif nombre == "B3":
-            prep = ctx.tabla.tiempo_calculo
+            b3 = ctx.politicas["B3"]
+            prep = b3.tiempo_prep if isinstance(b3, PoliticaB3Memoria) else ctx.tabla.tiempo_calculo
         politica = ctx.politica(nombre)
         _calentar(politica, ctx.env, casos)
         t0 = time.perf_counter()
@@ -656,7 +689,7 @@ def _evaluar(ctx, casos, modo, cache_path, firma, verbose) -> pd.DataFrame:
 
 def evaluar_escenarios_simulados(agent, market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes,
                              avail_expected_arr, reward_global_p95, periodo="test",
-                             M=MARKET_M_EVAL_WORLDS, verbose=True,
+                             M=None, verbose=True,
                              cache_path=None, semilla_eval=MARKET_SEED_EVAL, precio_drl: str = "aprendido") -> pd.DataFrame:
     """DRL y B1, B2, B3 sobre los mismos M escenarios simulados.
 
@@ -671,6 +704,7 @@ def evaluar_escenarios_simulados(agent, market, tabla, time_matrix, distance_arr
     """
     ctx = ContextoEval(agent, market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes,
                        avail_expected_arr, reward_global_p95, precio_drl=precio_drl)
+    M = mundos_de_evaluacion(market, periodo) if M is None else M
     casos, dia_max, firma = _casos_simulados(ctx, num_nodes, M, periodo, semilla_eval)
     df = _evaluar(ctx, casos, "simulado", cache_path, firma, verbose)
     df.attrs["precio_drl"] = precio_drl
@@ -678,11 +712,12 @@ def evaluar_escenarios_simulados(agent, market, tabla, time_matrix, distance_arr
 
 
 def calcular_baselines(market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes, periodo="test",
-                       M=MARKET_M_EVAL_WORLDS, verbose=True, cache_path=None, semilla_eval=MARKET_SEED_EVAL) -> pd.DataFrame:
+                       M=None, verbose=True, cache_path=None, semilla_eval=MARKET_SEED_EVAL) -> pd.DataFrame:
     """Solo lo que no depende del DRL (B1, B2, B3 y UB-IM), sin modelo, al mismo caché que usa
     evaluar_escenarios_simulados con estos argumentos: la evaluación posterior, EN LA MISMA MÁQUINA, lo reutiliza (los
     sorteos de los escenarios dependen de ella). Devuelve las filas de todos esos métodos."""
     ctx = ContextoEval(None, market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes, None, None)
+    M = mundos_de_evaluacion(market, periodo) if M is None else M
     casos, dia_max, firma = _casos_simulados(ctx, num_nodes, M, periodo, semilla_eval)
     return _filas_baselines(ctx, casos, "simulado", cache_path, firma, verbose)
 
@@ -690,8 +725,8 @@ def calcular_baselines(market, tabla, time_matrix, distance_arr, diesel_arr, num
 def _casos_simulados(ctx, num_nodes, M, periodo, semilla) -> tuple:
     """(casos, último día utilizable, firma del caché) de los M episodios simulados de `periodo`."""
     dis = disenar_escenarios(num_nodes, M, ctx.market, periodo=periodo, semilla=semilla)
-    escenarios = escenarios_eval(ctx.market, dis["start_day"], dis["dia_max"], semilla)
-    casos = _Casos(dis["nodo"], dis["start_day"], dis["dow"], escenarios)
+    escenarios = escenarios_eval(ctx.market, dis["start_day"], dis["dia_max"], semilla, periodo)
+    casos = _Casos.desde_diseno(dis, escenarios)
     firma = _firma_cache(ctx, "simulado", num_nodes, M, semilla, ctx.market.periodo(periodo))
     return casos, dis["dia_max"], firma
 

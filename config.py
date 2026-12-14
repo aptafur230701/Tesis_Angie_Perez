@@ -116,7 +116,6 @@ MAX_DURATION        = DURATION_LIMIT * (1 + DURATION_TOLERANCE)
 REWARD_SCALE_FACTOR    = 100.0
 RETURN_SUCCESS_BONUS   =  500.0 / REWARD_SCALE_FACTOR
 TIME_VIOLATION_PENALTY =  -3000.0 / REWARD_SCALE_FACTOR
-BIG_M_PENALTY          = -1e9
 USE_REWARD_SHAPING     = False   # True: el retorno exitoso suma RETURN_SUCCESS_BONUS + bonos por arcos antes del
                                  # retorno (step_count) y time_util (shaping que no es margen). False: terminal_reward = 0 en el
                                  # retorno exitoso, así que el reward del episodio es margen / REWARD_SCALE_FACTOR.
@@ -347,6 +346,26 @@ MARKET_M_EVAL_WORLDS = 1000 if EN_GPU else 100   # M: nº de escenarios de evalu
                                 # día de salida en el período de PRUEBA (octubre). Con MARKET_SEED_EVAL fija, todas
                                 # las corridas y baselines ven los MISMOS escenarios.
 
+# ── Fuente del mercado de los episodios ──────────────────────
+# "datos": los episodios salen del proceso ajustado a los días reales (market_process.episodios).
+# "generador": cada episodio toma un escenario de un banco generado con mercado/generar_banco.py (carga, cuantiles, LTR,
+# índice y día de la semana del escenario; mercado/fuente_generador.py).
+# REGIMEN_MERCADO (solo con "generador"): "entrenamiento" es el mercado en el que se entrena y se evalúa en condiciones
+# normales; "alterna" es el tipo septiembre-octubre y SOLO sirve para evaluar una política ya entrenada.
+# Los bancos están en BANCOS_DIR (relativo a la raíz del proyecto): carpetas banco_<regimen>_<train|val|test>_<N>nodos/.
+FUENTE_MERCADO  = os.environ.get("FUENTE_MERCADO", "datos")                # "datos" | "generador"
+REGIMEN_MERCADO = os.environ.get("REGIMEN_MERCADO", "entrenamiento")       # "entrenamiento" | "alterna"
+BANCOS_DIR      = os.environ.get("BANCOS_DIR", "bancos")
+
+# Tablas que el agente y las líneas base "saben" del mercado (estadísticas por día de la semana y lane, disponibilidad esperada, P95 del
+# reward, desviación del índice, días de entrenamiento de B2 y B3). "" las hace seguir a FUENTE_MERCADO: con "datos" salen de los días
+# reales de entrenamiento (como siempre); con "generador", de DÍAS DE REFERENCIA del banco de entrenamiento (mercado/tablas_generador.py).
+# TABLAS_MERCADO="generador" con FUENTE_MERCADO="datos" evalúa en días reales un agente entrenado con el generador: sus entradas tienen
+# que ser las del entrenamiento (la normalización del índice, el P95 del reward, las estadísticas por lane).
+TABLAS_MERCADO          = os.environ.get("TABLAS_MERCADO", "")          # "" | "datos" | "generador"
+MARKET_REF_DIAS_POR_DOW = 200      # días de referencia por día de la semana (sorteados del banco de entrenamiento); con "datos" hay ~13
+MARKET_REF_SEED         = 20261202  # semilla de ese sorteo
+
 # ── Validación durante el entrenamiento (escenarios simulados) ───
 # Escenarios fijos con día de salida en el período de VALIDACIÓN (septiembre) y semilla propia (distinta de
 # entrenamiento y de MARKET_SEED_EVAL). Se evalúa el greedy del agente en ellos; el mejor update por margen se guarda
@@ -358,6 +377,21 @@ VAL_CHECKS      = 60      # nº aproximado de chequeos de validación por entren
 def get_val_worlds(num_nodes: int) -> int:
     """Escenarios de validación: 200 hasta 35 nodos, 300 desde 50 (≥ 3 escenarios por nodo de inicio)."""
     return 200 if num_nodes < 50 else 300
+
+
+# Tamaños de los bancos de escenarios de la fuente "generador" (mercado/generar_banco.py), por número de nodos. Cada banco guarda
+# 31,7 MB por escenario a 194 nodos (0,35 MB a 20): el disco manda. Entrenamiento: semillas 1..K, y cada escenario se repite E/K veces (E =
+# episodios totales); cada (escenario, ventana, nodo de salida) se repite 0,7–2,8 veces. Validación y prueba: un escenario por episodio,
+# sin repetir (semillas desde 100001 y 200001), los mismos en los dos regímenes.
+def get_train_scenarios(num_nodes: int) -> int:
+    """K: escenarios del banco de entrenamiento (semillas 1..K)."""
+    return 1000 if num_nodes <= 100 else 800 if num_nodes <= 150 else 600
+
+
+def get_test_worlds(num_nodes: int) -> int:
+    """Escenarios del banco de prueba con la fuente "generador" (con "datos" son MARKET_M_EVAL_WORLDS): 500 hasta 100 nodos y 300 desde
+    150, para que el banco quepa en disco. No depende de la máquina: una máquina sin GPU evalúa solo los primeros MARKET_M_EVAL_WORLDS."""
+    return 500 if num_nodes <= 100 else 300
 
 
 # ── Baselines ─────────────────────────────────────────────────

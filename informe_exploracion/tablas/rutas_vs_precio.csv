@@ -1,0 +1,11 @@
+config,semilla,drl_usd,rutas_drl_precio_tabla_dp_usd,rutas_drl_precio_miope_usd,correlacion_precio_ltr
+expl_actual,42,2367,2391,2150,0.74
+expl_actual,43,2283,2420,2166,0.76
+expl_annealing_fuerte,42,2310,2375,2158,0.77
+expl_annealing_fuerte,43,2270,2372,2084,0.79
+expl_sin_entropia,42,2042,2419,2143,0.4
+expl_sin_entropia,43,2143,2438,2186,0.61
+expl_lr_bajo,42,2355,2433,2206,0.75
+expl_lr_bajo,43,2327,2388,2091,0.76
+expl_lr_alto,42,2372,2429,2181,0.8
+expl_lr_alto,43,2352,2441,2247,0.78

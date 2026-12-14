@@ -1,0 +1,34 @@
+parámetro,variable,periodo,estimado,ic_inf,ic_sup
+Autocorrelación de rezago 1,Cargas salientes,entrenamiento,0.6621,0.6104,0.7236
+Autocorrelación de rezago 1,Cargas salientes,validacion,0.4546,0.2312,0.5976
+Autocorrelación de rezago 1,Cargas salientes,prueba,0.5958,0.5395,0.6426
+Correlación media dentro − entre regiones,Cargas salientes,entrenamiento,0.1211,0.09593,0.158
+Correlación media dentro − entre regiones,Cargas salientes,validacion,0.07706,0.06859,0.1247
+Correlación media dentro − entre regiones,Cargas salientes,prueba,0.1341,0.1131,0.1846
+Autocorrelación de rezago 1,LTR,entrenamiento,0.2458,0.2067,0.2648
+Autocorrelación de rezago 1,LTR,validacion,0.07411,-0.05256,0.1154
+Autocorrelación de rezago 1,LTR,prueba,0.2075,0.1567,0.2826
+Correlación media dentro − entre regiones,LTR,entrenamiento,0.1524,0.1269,0.2064
+Correlación media dentro − entre regiones,LTR,validacion,0.09172,0.02105,0.117
+Correlación media dentro − entre regiones,LTR,prueba,0.2251,0.107,0.2581
+Autocorrelación de rezago 1,Tarifa mediana (q2),entrenamiento,0.7067,0.6543,0.7525
+Autocorrelación de rezago 1,Tarifa mediana (q2),validacion,0.4845,0.3892,0.5178
+Autocorrelación de rezago 1,Tarifa mediana (q2),prueba,0.49,0.4479,0.5407
+Correlación media dentro − entre regiones,Tarifa mediana (q2),entrenamiento,0.08001,0.04067,0.1213
+Correlación media dentro − entre regiones,Tarifa mediana (q2),validacion,0.185,0.1383,0.2158
+Correlación media dentro − entre regiones,Tarifa mediana (q2),prueba,0.1703,0.1494,0.2091
+Tarifa: efecto del LTR dentro de la lane (% por 1 DE),tarifa q2,entrenamiento,-0.5797,-1.012,-0.1478
+Tarifa: efecto del LTR dentro de la lane (% por 1 DE),tarifa q2,validacion,0.05571,-0.1167,0.2281
+Tarifa: efecto del LTR dentro de la lane (% por 1 DE),tarifa q2,prueba,-0.2093,-0.505,0.08631
+Tarifa: efecto de las cargas de la lane (% por 1 DE),tarifa q2,entrenamiento,1.746,1.458,2.034
+Tarifa: efecto de las cargas de la lane (% por 1 DE),tarifa q2,validacion,-0.3646,-0.6299,-0.09926
+Tarifa: efecto de las cargas de la lane (% por 1 DE),tarifa q2,prueba,-0.2385,-0.4783,0.001356
+Elasticidad de la tarifa por milla a la distancia (con efecto fijo del origen),tarifa q2,entrenamiento,-0.2452,-0.2584,-0.2321
+Elasticidad de la tarifa por milla a la distancia (con efecto fijo del origen),tarifa q2,validacion,-0.2122,-0.2263,-0.198
+Elasticidad de la tarifa por milla a la distancia (con efecto fijo del origen),tarifa q2,prueba,-0.2101,-0.2236,-0.1966
+"Ida frente a vuelta: coeficiente del desbalance, dentro de la pareja",log(q ida / q vuelta),entrenamiento,0.2309,0.1988,0.263
+"Ida frente a vuelta: coeficiente del desbalance, dentro de la pareja",log(q ida / q vuelta),validacion,0.009908,-0.0062,0.02602
+"Ida frente a vuelta: coeficiente del desbalance, dentro de la pareja",log(q ida / q vuelta),prueba,0.03708,0.02198,0.05219
+"Ida frente a vuelta: coeficiente del desbalance, entre parejas",log(q ida / q vuelta),entrenamiento,0.1917,0.1418,0.2416
+"Ida frente a vuelta: coeficiente del desbalance, entre parejas",log(q ida / q vuelta),validacion,0.4466,0.3923,0.5009
+"Ida frente a vuelta: coeficiente del desbalance, entre parejas",log(q ida / q vuelta),prueba,0.5431,0.4881,0.5982

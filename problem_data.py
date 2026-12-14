@@ -29,7 +29,7 @@ import pandas as pd
 
 from config import (
     MPG,
-    BIG_M_PENALTY, MARGINAL_COST_SIN_DIESEL,
+    MARGINAL_COST_SIN_DIESEL,
     TRAIN_START, TRAIN_DAYS, periodos,
 )
 

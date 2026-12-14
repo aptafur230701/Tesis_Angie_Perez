@@ -27,9 +27,9 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if RAIZ not in sys.path:
     sys.path.insert(0, RAIZ)
 
-from config import DEVICE, TRAIN_START, TRAIN_DAYS, TEST_START, MARKET_DIAS_EPISODIO, COTIZACIONES_MAX_POR_NODO  # noqa: E402
+from config import DEVICE, TRAIN_START, TRAIN_DAYS, MARKET_DIAS_EPISODIO, COTIZACIONES_MAX_POR_NODO
 from mercado.market_process import MarketProcess, Escenarios, asegurar_parametros  # noqa: E402
-from pricing import N_NIVELES, U_NIVELES_ARR  # noqa: E402
+from pricing import N_NIVELES
 from problem_data import load_matrices  # noqa: E402
 
 N10 = 10
@@ -93,6 +93,10 @@ def tabla10(d10):
     ruta = os.path.join(RAIZ, "datos", "cache_eval", f"tabla_tests_10nodos_{DEVICE.type}.npz")
     return cargar_o_calcular_tabla(d10.market, d10.tm, d10.dist, d10.diesel, S=50, device=DEVICE, path=ruta,
                                    verbose=False)
+
+
+def np_(x):
+    return x.detach().cpu().numpy()
 
 
 def generador(semilla):

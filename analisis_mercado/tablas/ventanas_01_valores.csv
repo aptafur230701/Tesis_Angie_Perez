@@ -1,0 +1,1018 @@
+métrica,grupo,ventana,inicio,valor
+"1 memoria de un día, cargas (hub)",global,entrenamiento_2,2026-06-22,0.550276
+2 autocorrelación de cargas a 2 días,global,entrenamiento_2,2026-06-22,0.113315
+2 autocorrelación de cargas a 3 días,global,entrenamiento_2,2026-06-22,-0.133216
+"1 memoria de un día, cargas (hub)",NORTHEAST,entrenamiento_2,2026-06-22,0.557617
+"1 memoria de un día, cargas (hub)",SOUTHEAST,entrenamiento_2,2026-06-22,0.635386
+"1 memoria de un día, cargas (hub)",MIDWEST,entrenamiento_2,2026-06-22,0.486651
+"1 memoria de un día, cargas (hub)",SOUTHWEST,entrenamiento_2,2026-06-22,0.568308
+"1 memoria de un día, cargas (hub)",WEST,entrenamiento_2,2026-06-22,0.504274
+"4 memoria de un día, LTR (hub)",global,entrenamiento_2,2026-06-22,0.148958
+"3 memoria de un día, tarifa (hub)",global,entrenamiento_2,2026-06-22,0.550569
+"3 memoria de un día, tarifa (hub)",NORTHEAST,entrenamiento_2,2026-06-22,0.587868
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,entrenamiento_2,2026-06-22,0.612059
+"3 memoria de un día, tarifa (hub)",MIDWEST,entrenamiento_2,2026-06-22,0.591987
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,entrenamiento_2,2026-06-22,0.589724
+"3 memoria de un día, tarifa (hub)",WEST,entrenamiento_2,2026-06-22,0.350412
+5 factor semanal de las cargas,lunes,entrenamiento_2,2026-06-22,1.46533
+5 factor semanal de las cargas,domingo,entrenamiento_2,2026-06-22,0.533614
+6 correlación media dentro de la región,cargas,entrenamiento_2,2026-06-22,0.459608
+7 correlación según distancia (cargas),misma región < 250,entrenamiento_2,2026-06-22,0.738074
+7 correlación según distancia (cargas),misma región 250-500,entrenamiento_2,2026-06-22,0.509604
+7 correlación según distancia (cargas),otra región 250-500,entrenamiento_2,2026-06-22,0.516719
+7 correlación según distancia (cargas),misma región 500-1.000,entrenamiento_2,2026-06-22,0.360297
+7 correlación según distancia (cargas),otra región 500-1.000,entrenamiento_2,2026-06-22,0.395691
+7 correlación según distancia (cargas),misma región 1.000-1.500,entrenamiento_2,2026-06-22,0.333746
+7 correlación según distancia (cargas),otra región 1.000-1.500,entrenamiento_2,2026-06-22,0.284307
+7 correlación según distancia (cargas),otra región 1.500-2.000,entrenamiento_2,2026-06-22,0.214017
+7 correlación según distancia (cargas),otra región > 2.000,entrenamiento_2,2026-06-22,0.170976
+6 correlación media dentro de la región,tarifa,entrenamiento_2,2026-06-22,0.310443
+7 correlación según distancia (tarifa),misma región < 250,entrenamiento_2,2026-06-22,0.572611
+7 correlación según distancia (tarifa),misma región 250-500,entrenamiento_2,2026-06-22,0.357621
+7 correlación según distancia (tarifa),otra región 250-500,entrenamiento_2,2026-06-22,0.410689
+7 correlación según distancia (tarifa),misma región 500-1.000,entrenamiento_2,2026-06-22,0.22232
+7 correlación según distancia (tarifa),otra región 500-1.000,entrenamiento_2,2026-06-22,0.322485
+7 correlación según distancia (tarifa),misma región 1.000-1.500,entrenamiento_2,2026-06-22,0.15886
+7 correlación según distancia (tarifa),otra región 1.000-1.500,entrenamiento_2,2026-06-22,0.221163
+7 correlación según distancia (tarifa),otra región 1.500-2.000,entrenamiento_2,2026-06-22,0.17268
+7 correlación según distancia (tarifa),otra región > 2.000,entrenamiento_2,2026-06-22,0.170291
+12 correlación del log de cargas medias por hub con el real,hubs,entrenamiento_2,2026-06-22,0.991093
+11 pendiente por 30 días (%),volumen,entrenamiento_2,2026-06-22,20.6843
+11 pendiente por 30 días (%),tarifa,entrenamiento_2,2026-06-22,6.59386
+8 elasticidad de la tarifa a la distancia,entre lanes,entrenamiento_2,2026-06-22,-0.265996
+9 desbalance: Spearman con el entrenamiento real,hubs,entrenamiento_2,2026-06-22,0.934785
+10 ida y vuelta: cociente mediano,pareja-días,entrenamiento_2,2026-06-22,1.29731
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,entrenamiento_2,2026-06-22,84.9574
+"L memoria de un día por lane, cargas",todas las lanes,entrenamiento_2,2026-06-22,0.380322
+"L memoria de un día por lane, cargas",solo el componente propio,entrenamiento_2,2026-06-22,0.317129
+"L memoria de un día por lane, cargas",pequeñas,entrenamiento_2,2026-06-22,0.262324
+"L memoria de un día por lane, cargas",medianas,entrenamiento_2,2026-06-22,0.350954
+"L memoria de un día por lane, cargas",grandes,entrenamiento_2,2026-06-22,0.457586
+"L memoria de un día por lane, cargas",Northeast,entrenamiento_2,2026-06-22,0.398199
+"L memoria de un día por lane, cargas",Midwest,entrenamiento_2,2026-06-22,0.37285
+"L memoria de un día por lane, cargas",Southeast,entrenamiento_2,2026-06-22,0.407334
+"L memoria de un día por lane, cargas",Southwest,entrenamiento_2,2026-06-22,0.350545
+"L memoria de un día por lane, cargas",West,entrenamiento_2,2026-06-22,0.344494
+"L reparto de la varianza de la lane, cargas",todo el país,entrenamiento_2,2026-06-22,4.54804
+"L reparto de la varianza de la lane, cargas",hub de origen,entrenamiento_2,2026-06-22,13.937
+"L reparto de la varianza de la lane, cargas",hub de destino,entrenamiento_2,2026-06-22,5.23894
+"L reparto de la varianza de la lane, cargas",propia de la lane,entrenamiento_2,2026-06-22,76.276
+"L desviación del residuo de la lane, cargas",pequeñas,entrenamiento_2,2026-06-22,0.764345
+"L desviación del residuo de la lane, cargas",medianas,entrenamiento_2,2026-06-22,0.799386
+"L desviación del residuo de la lane, cargas",grandes,entrenamiento_2,2026-06-22,0.609772
+"L memoria de un día por lane, tarifa",todas las lanes,entrenamiento_2,2026-06-22,0.493206
+"L memoria de un día por lane, tarifa",solo el componente propio,entrenamiento_2,2026-06-22,0.456956
+"L memoria de un día por lane, tarifa",pequeñas,entrenamiento_2,2026-06-22,0.450808
+"L memoria de un día por lane, tarifa",medianas,entrenamiento_2,2026-06-22,0.496879
+"L memoria de un día por lane, tarifa",grandes,entrenamiento_2,2026-06-22,0.508686
+"L memoria de un día por lane, tarifa",Northeast,entrenamiento_2,2026-06-22,0.49309
+"L memoria de un día por lane, tarifa",Midwest,entrenamiento_2,2026-06-22,0.491253
+"L memoria de un día por lane, tarifa",Southeast,entrenamiento_2,2026-06-22,0.499193
+"L memoria de un día por lane, tarifa",Southwest,entrenamiento_2,2026-06-22,0.498325
+"L memoria de un día por lane, tarifa",West,entrenamiento_2,2026-06-22,0.478756
+"L reparto de la varianza de la lane, tarifa",todo el país,entrenamiento_2,2026-06-22,1.99737
+"L reparto de la varianza de la lane, tarifa",hub de origen,entrenamiento_2,2026-06-22,11.1946
+"L reparto de la varianza de la lane, tarifa",hub de destino,entrenamiento_2,2026-06-22,5.18159
+"L reparto de la varianza de la lane, tarifa",propia de la lane,entrenamiento_2,2026-06-22,81.6264
+"L desviación del residuo de la lane, tarifa",pequeñas,entrenamiento_2,2026-06-22,0.124948
+"L desviación del residuo de la lane, tarifa",medianas,entrenamiento_2,2026-06-22,0.130089
+"L desviación del residuo de la lane, tarifa",grandes,entrenamiento_2,2026-06-22,0.116738
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,entrenamiento_2,2026-06-22,76.4071
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,entrenamiento_2,2026-06-22,35.7188
+L presencia: con cargas hoy si tuvo ayer (%),medianas,entrenamiento_2,2026-06-22,94.4397
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,entrenamiento_2,2026-06-22,57.1215
+L presencia: con cargas hoy si tuvo ayer (%),grandes,entrenamiento_2,2026-06-22,99.6913
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,entrenamiento_2,2026-06-22,76.259
+L presencia: con cargas hoy si tuvo ayer (%),todas,entrenamiento_2,2026-06-22,92.2068
+L presencia: con cargas hoy si no tuvo ayer (%),todas,entrenamiento_2,2026-06-22,39.9339
+L presencia: % de lanes con cargas por día de la semana,lunes,entrenamiento_2,2026-06-22,89.0591
+L presencia: % de lanes con cargas por día de la semana,martes,entrenamiento_2,2026-06-22,87.3889
+L presencia: % de lanes con cargas por día de la semana,miércoles,entrenamiento_2,2026-06-22,87.5585
+L presencia: % de lanes con cargas por día de la semana,jueves,entrenamiento_2,2026-06-22,87.1141
+L presencia: % de lanes con cargas por día de la semana,viernes,entrenamiento_2,2026-06-22,83.6092
+L presencia: % de lanes con cargas por día de la semana,sábado,entrenamiento_2,2026-06-22,74.8044
+L presencia: % de lanes con cargas por día de la semana,domingo,entrenamiento_2,2026-06-22,74.0893
+S1 mediana del cociente respecto a q2 (%),mínimo,entrenamiento_2,2026-06-22,-28.3262
+S1 mediana del cociente respecto a q2 (%),q1,entrenamiento_2,2026-06-22,-8.80503
+S1 mediana del cociente respecto a q2 (%),q3,entrenamiento_2,2026-06-22,7.67515
+S1 mediana del cociente respecto a q2 (%),p90,entrenamiento_2,2026-06-22,16.6323
+S1 mediana del cociente respecto a q2 (%),máximo,entrenamiento_2,2026-06-22,32.5653
+S1 mediana del cociente respecto a q2 (%),media,entrenamiento_2,2026-06-22,-0.481538
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",entrenamiento_2,2026-06-22,-23.9863
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",entrenamiento_2,2026-06-22,26.7578
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",entrenamiento_2,2026-06-22,-33.7991
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",entrenamiento_2,2026-06-22,39.9938
+S3 correlación con el residuo de q2,mínimo,entrenamiento_2,2026-06-22,-0.378471
+S3 correlación con el residuo de q2,q1,entrenamiento_2,2026-06-22,-0.203335
+S3 correlación con el residuo de q2,q3,entrenamiento_2,2026-06-22,-0.271479
+S3 correlación con el residuo de q2,p90,entrenamiento_2,2026-06-22,-0.319953
+S3 correlación con el residuo de q2,máximo,entrenamiento_2,2026-06-22,-0.255914
+S3 correlación con el residuo de q2,media,entrenamiento_2,2026-06-22,-0.436875
+S5 desviación de la dispersión log(q3/q1),lane-días,entrenamiento_2,2026-06-22,0.0925784
+S4 memoria de un día de la forma,log(q3/q1),entrenamiento_2,2026-06-22,0.422987
+S4 memoria de un día de la forma,mínimo,entrenamiento_2,2026-06-22,0.51836
+S4 memoria de un día de la forma,máximo,entrenamiento_2,2026-06-22,0.37161
+"1 memoria de un día, cargas (hub)",global,entrenamiento_3,2026-06-29,0.541101
+2 autocorrelación de cargas a 2 días,global,entrenamiento_3,2026-06-29,0.14295
+2 autocorrelación de cargas a 3 días,global,entrenamiento_3,2026-06-29,-0.0789482
+"1 memoria de un día, cargas (hub)",NORTHEAST,entrenamiento_3,2026-06-29,0.597866
+"1 memoria de un día, cargas (hub)",SOUTHEAST,entrenamiento_3,2026-06-29,0.563784
+"1 memoria de un día, cargas (hub)",MIDWEST,entrenamiento_3,2026-06-29,0.439377
+"1 memoria de un día, cargas (hub)",SOUTHWEST,entrenamiento_3,2026-06-29,0.637769
+"1 memoria de un día, cargas (hub)",WEST,entrenamiento_3,2026-06-29,0.586367
+"4 memoria de un día, LTR (hub)",global,entrenamiento_3,2026-06-29,0.162878
+"3 memoria de un día, tarifa (hub)",global,entrenamiento_3,2026-06-29,0.634533
+"3 memoria de un día, tarifa (hub)",NORTHEAST,entrenamiento_3,2026-06-29,0.644333
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,entrenamiento_3,2026-06-29,0.685513
+"3 memoria de un día, tarifa (hub)",MIDWEST,entrenamiento_3,2026-06-29,0.629109
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,entrenamiento_3,2026-06-29,0.664548
+"3 memoria de un día, tarifa (hub)",WEST,entrenamiento_3,2026-06-29,0.540503
+5 factor semanal de las cargas,lunes,entrenamiento_3,2026-06-29,1.52862
+5 factor semanal de las cargas,domingo,entrenamiento_3,2026-06-29,0.53307
+6 correlación media dentro de la región,cargas,entrenamiento_3,2026-06-29,0.404565
+7 correlación según distancia (cargas),misma región < 250,entrenamiento_3,2026-06-29,0.699207
+7 correlación según distancia (cargas),misma región 250-500,entrenamiento_3,2026-06-29,0.453901
+7 correlación según distancia (cargas),otra región 250-500,entrenamiento_3,2026-06-29,0.409423
+7 correlación según distancia (cargas),misma región 500-1.000,entrenamiento_3,2026-06-29,0.305666
+7 correlación según distancia (cargas),otra región 500-1.000,entrenamiento_3,2026-06-29,0.319399
+7 correlación según distancia (cargas),misma región 1.000-1.500,entrenamiento_3,2026-06-29,0.248912
+7 correlación según distancia (cargas),otra región 1.000-1.500,entrenamiento_3,2026-06-29,0.219135
+7 correlación según distancia (cargas),otra región 1.500-2.000,entrenamiento_3,2026-06-29,0.141513
+7 correlación según distancia (cargas),otra región > 2.000,entrenamiento_3,2026-06-29,0.0665543
+6 correlación media dentro de la región,tarifa,entrenamiento_3,2026-06-29,0.467104
+7 correlación según distancia (tarifa),misma región < 250,entrenamiento_3,2026-06-29,0.675135
+7 correlación según distancia (tarifa),misma región 250-500,entrenamiento_3,2026-06-29,0.502915
+7 correlación según distancia (tarifa),otra región 250-500,entrenamiento_3,2026-06-29,0.517667
+7 correlación según distancia (tarifa),misma región 500-1.000,entrenamiento_3,2026-06-29,0.395313
+7 correlación según distancia (tarifa),otra región 500-1.000,entrenamiento_3,2026-06-29,0.463727
+7 correlación según distancia (tarifa),misma región 1.000-1.500,entrenamiento_3,2026-06-29,0.365005
+7 correlación según distancia (tarifa),otra región 1.000-1.500,entrenamiento_3,2026-06-29,0.360428
+7 correlación según distancia (tarifa),otra región 1.500-2.000,entrenamiento_3,2026-06-29,0.34961
+7 correlación según distancia (tarifa),otra región > 2.000,entrenamiento_3,2026-06-29,0.410053
+12 correlación del log de cargas medias por hub con el real,hubs,entrenamiento_3,2026-06-29,0.994862
+11 pendiente por 30 días (%),volumen,entrenamiento_3,2026-06-29,5.99439
+11 pendiente por 30 días (%),tarifa,entrenamiento_3,2026-06-29,-4.78084
+8 elasticidad de la tarifa a la distancia,entre lanes,entrenamiento_3,2026-06-29,-0.262917
+9 desbalance: Spearman con el entrenamiento real,hubs,entrenamiento_3,2026-06-29,0.965125
+10 ida y vuelta: cociente mediano,pareja-días,entrenamiento_3,2026-06-29,1.3025
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,entrenamiento_3,2026-06-29,83.4887
+"L memoria de un día por lane, cargas",todas las lanes,entrenamiento_3,2026-06-29,0.391699
+"L memoria de un día por lane, cargas",solo el componente propio,entrenamiento_3,2026-06-29,0.333613
+"L memoria de un día por lane, cargas",pequeñas,entrenamiento_3,2026-06-29,0.268733
+"L memoria de un día por lane, cargas",medianas,entrenamiento_3,2026-06-29,0.365822
+"L memoria de un día por lane, cargas",grandes,entrenamiento_3,2026-06-29,0.467056
+"L memoria de un día por lane, cargas",Northeast,entrenamiento_3,2026-06-29,0.440909
+"L memoria de un día por lane, cargas",Midwest,entrenamiento_3,2026-06-29,0.385823
+"L memoria de un día por lane, cargas",Southeast,entrenamiento_3,2026-06-29,0.3921
+"L memoria de un día por lane, cargas",Southwest,entrenamiento_3,2026-06-29,0.393455
+"L memoria de un día por lane, cargas",West,entrenamiento_3,2026-06-29,0.371881
+"L reparto de la varianza de la lane, cargas",todo el país,entrenamiento_3,2026-06-29,4.11764
+"L reparto de la varianza de la lane, cargas",hub de origen,entrenamiento_3,2026-06-29,13.7304
+"L reparto de la varianza de la lane, cargas",hub de destino,entrenamiento_3,2026-06-29,4.67499
+"L reparto de la varianza de la lane, cargas",propia de la lane,entrenamiento_3,2026-06-29,77.4769
+"L desviación del residuo de la lane, cargas",pequeñas,entrenamiento_3,2026-06-29,0.752935
+"L desviación del residuo de la lane, cargas",medianas,entrenamiento_3,2026-06-29,0.793616
+"L desviación del residuo de la lane, cargas",grandes,entrenamiento_3,2026-06-29,0.594483
+"L memoria de un día por lane, tarifa",todas las lanes,entrenamiento_3,2026-06-29,0.51537
+"L memoria de un día por lane, tarifa",solo el componente propio,entrenamiento_3,2026-06-29,0.455298
+"L memoria de un día por lane, tarifa",pequeñas,entrenamiento_3,2026-06-29,0.466212
+"L memoria de un día por lane, tarifa",medianas,entrenamiento_3,2026-06-29,0.515319
+"L memoria de un día por lane, tarifa",grandes,entrenamiento_3,2026-06-29,0.536319
+"L memoria de un día por lane, tarifa",Northeast,entrenamiento_3,2026-06-29,0.497559
+"L memoria de un día por lane, tarifa",Midwest,entrenamiento_3,2026-06-29,0.499152
+"L memoria de un día por lane, tarifa",Southeast,entrenamiento_3,2026-06-29,0.518218
+"L memoria de un día por lane, tarifa",Southwest,entrenamiento_3,2026-06-29,0.527752
+"L memoria de un día por lane, tarifa",West,entrenamiento_3,2026-06-29,0.549266
+"L reparto de la varianza de la lane, tarifa",todo el país,entrenamiento_3,2026-06-29,7.36053
+"L reparto de la varianza de la lane, tarifa",hub de origen,entrenamiento_3,2026-06-29,9.58051
+"L reparto de la varianza de la lane, tarifa",hub de destino,entrenamiento_3,2026-06-29,4.68976
+"L reparto de la varianza de la lane, tarifa",propia de la lane,entrenamiento_3,2026-06-29,78.3692
+"L desviación del residuo de la lane, tarifa",pequeñas,entrenamiento_3,2026-06-29,0.129849
+"L desviación del residuo de la lane, tarifa",medianas,entrenamiento_3,2026-06-29,0.134388
+"L desviación del residuo de la lane, tarifa",grandes,entrenamiento_3,2026-06-29,0.121349
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,entrenamiento_3,2026-06-29,76.0201
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,entrenamiento_3,2026-06-29,33.692
+L presencia: con cargas hoy si tuvo ayer (%),medianas,entrenamiento_3,2026-06-29,94.1177
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,entrenamiento_3,2026-06-29,54.7026
+L presencia: con cargas hoy si tuvo ayer (%),grandes,entrenamiento_3,2026-06-29,99.6639
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,entrenamiento_3,2026-06-29,73.2849
+L presencia: con cargas hoy si tuvo ayer (%),todas,entrenamiento_3,2026-06-29,92.0528
+L presencia: con cargas hoy si no tuvo ayer (%),todas,entrenamiento_3,2026-06-29,37.9735
+L presencia: % de lanes con cargas por día de la semana,lunes,entrenamiento_3,2026-06-29,89.1408
+L presencia: % de lanes con cargas por día de la semana,martes,entrenamiento_3,2026-06-29,87.632
+L presencia: % de lanes con cargas por día de la semana,miércoles,entrenamiento_3,2026-06-29,87.9759
+L presencia: % de lanes con cargas por día de la semana,jueves,entrenamiento_3,2026-06-29,85.4682
+L presencia: % de lanes con cargas por día de la semana,viernes,entrenamiento_3,2026-06-29,81.8647
+L presencia: % de lanes con cargas por día de la semana,sábado,entrenamiento_3,2026-06-29,73.1524
+L presencia: % de lanes con cargas por día de la semana,domingo,entrenamiento_3,2026-06-29,73.4781
+S1 mediana del cociente respecto a q2 (%),mínimo,entrenamiento_3,2026-06-29,-27.443
+S1 mediana del cociente respecto a q2 (%),q1,entrenamiento_3,2026-06-29,-8.76956
+S1 mediana del cociente respecto a q2 (%),q3,entrenamiento_3,2026-06-29,8.01155
+S1 mediana del cociente respecto a q2 (%),p90,entrenamiento_3,2026-06-29,17.2062
+S1 mediana del cociente respecto a q2 (%),máximo,entrenamiento_3,2026-06-29,33.0572
+S1 mediana del cociente respecto a q2 (%),media,entrenamiento_3,2026-06-29,-0.24455
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",entrenamiento_3,2026-06-29,-23.0513
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",entrenamiento_3,2026-06-29,26.8789
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",entrenamiento_3,2026-06-29,-33.1281
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",entrenamiento_3,2026-06-29,40.5436
+S3 correlación con el residuo de q2,mínimo,entrenamiento_3,2026-06-29,-0.406499
+S3 correlación con el residuo de q2,q1,entrenamiento_3,2026-06-29,-0.226697
+S3 correlación con el residuo de q2,q3,entrenamiento_3,2026-06-29,-0.266579
+S3 correlación con el residuo de q2,p90,entrenamiento_3,2026-06-29,-0.317946
+S3 correlación con el residuo de q2,máximo,entrenamiento_3,2026-06-29,-0.252414
+S3 correlación con el residuo de q2,media,entrenamiento_3,2026-06-29,-0.443811
+S5 desviación de la dispersión log(q3/q1),lane-días,entrenamiento_3,2026-06-29,0.0943324
+S4 memoria de un día de la forma,log(q3/q1),entrenamiento_3,2026-06-29,0.419562
+S4 memoria de un día de la forma,mínimo,entrenamiento_3,2026-06-29,0.500301
+S4 memoria de un día de la forma,máximo,entrenamiento_3,2026-06-29,0.382484
+"1 memoria de un día, cargas (hub)",global,entrenamiento_4,2026-07-06,0.578929
+2 autocorrelación de cargas a 2 días,global,entrenamiento_4,2026-07-06,0.25449
+2 autocorrelación de cargas a 3 días,global,entrenamiento_4,2026-07-06,0.0582909
+"1 memoria de un día, cargas (hub)",NORTHEAST,entrenamiento_4,2026-07-06,0.638548
+"1 memoria de un día, cargas (hub)",SOUTHEAST,entrenamiento_4,2026-07-06,0.523874
+"1 memoria de un día, cargas (hub)",MIDWEST,entrenamiento_4,2026-07-06,0.541697
+"1 memoria de un día, cargas (hub)",SOUTHWEST,entrenamiento_4,2026-07-06,0.682329
+"1 memoria de un día, cargas (hub)",WEST,entrenamiento_4,2026-07-06,0.634944
+"4 memoria de un día, LTR (hub)",global,entrenamiento_4,2026-07-06,0.173199
+"3 memoria de un día, tarifa (hub)",global,entrenamiento_4,2026-07-06,0.615485
+"3 memoria de un día, tarifa (hub)",NORTHEAST,entrenamiento_4,2026-07-06,0.479051
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,entrenamiento_4,2026-07-06,0.653022
+"3 memoria de un día, tarifa (hub)",MIDWEST,entrenamiento_4,2026-07-06,0.594656
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,entrenamiento_4,2026-07-06,0.648598
+"3 memoria de un día, tarifa (hub)",WEST,entrenamiento_4,2026-07-06,0.624545
+5 factor semanal de las cargas,lunes,entrenamiento_4,2026-07-06,1.49078
+5 factor semanal de las cargas,domingo,entrenamiento_4,2026-07-06,0.517086
+6 correlación media dentro de la región,cargas,entrenamiento_4,2026-07-06,0.290794
+7 correlación según distancia (cargas),misma región < 250,entrenamiento_4,2026-07-06,0.595405
+7 correlación según distancia (cargas),misma región 250-500,entrenamiento_4,2026-07-06,0.298842
+7 correlación según distancia (cargas),otra región 250-500,entrenamiento_4,2026-07-06,0.175399
+7 correlación según distancia (cargas),misma región 500-1.000,entrenamiento_4,2026-07-06,0.211197
+7 correlación según distancia (cargas),otra región 500-1.000,entrenamiento_4,2026-07-06,0.145533
+7 correlación según distancia (cargas),misma región 1.000-1.500,entrenamiento_4,2026-07-06,0.173678
+7 correlación según distancia (cargas),otra región 1.000-1.500,entrenamiento_4,2026-07-06,0.104078
+7 correlación según distancia (cargas),otra región 1.500-2.000,entrenamiento_4,2026-07-06,0.091909
+7 correlación según distancia (cargas),otra región > 2.000,entrenamiento_4,2026-07-06,0.0335468
+6 correlación media dentro de la región,tarifa,entrenamiento_4,2026-07-06,0.385783
+7 correlación según distancia (tarifa),misma región < 250,entrenamiento_4,2026-07-06,0.6007
+7 correlación según distancia (tarifa),misma región 250-500,entrenamiento_4,2026-07-06,0.393587
+7 correlación según distancia (tarifa),otra región 250-500,entrenamiento_4,2026-07-06,0.36162
+7 correlación según distancia (tarifa),misma región 500-1.000,entrenamiento_4,2026-07-06,0.317739
+7 correlación según distancia (tarifa),otra región 500-1.000,entrenamiento_4,2026-07-06,0.351007
+7 correlación según distancia (tarifa),misma región 1.000-1.500,entrenamiento_4,2026-07-06,0.366324
+7 correlación según distancia (tarifa),otra región 1.000-1.500,entrenamiento_4,2026-07-06,0.28757
+7 correlación según distancia (tarifa),otra región 1.500-2.000,entrenamiento_4,2026-07-06,0.308114
+7 correlación según distancia (tarifa),otra región > 2.000,entrenamiento_4,2026-07-06,0.360745
+12 correlación del log de cargas medias por hub con el real,hubs,entrenamiento_4,2026-07-06,0.996099
+11 pendiente por 30 días (%),volumen,entrenamiento_4,2026-07-06,-17.0864
+11 pendiente por 30 días (%),tarifa,entrenamiento_4,2026-07-06,-10.7585
+8 elasticidad de la tarifa a la distancia,entre lanes,entrenamiento_4,2026-07-06,-0.260675
+9 desbalance: Spearman con el entrenamiento real,hubs,entrenamiento_4,2026-07-06,0.980162
+10 ida y vuelta: cociente mediano,pareja-días,entrenamiento_4,2026-07-06,1.31178
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,entrenamiento_4,2026-07-06,83.3405
+"L memoria de un día por lane, cargas",todas las lanes,entrenamiento_4,2026-07-06,0.397245
+"L memoria de un día por lane, cargas",solo el componente propio,entrenamiento_4,2026-07-06,0.34238
+"L memoria de un día por lane, cargas",pequeñas,entrenamiento_4,2026-07-06,0.282102
+"L memoria de un día por lane, cargas",medianas,entrenamiento_4,2026-07-06,0.375074
+"L memoria de un día por lane, cargas",grandes,entrenamiento_4,2026-07-06,0.466278
+"L memoria de un día por lane, cargas",Northeast,entrenamiento_4,2026-07-06,0.437609
+"L memoria de un día por lane, cargas",Midwest,entrenamiento_4,2026-07-06,0.401163
+"L memoria de un día por lane, cargas",Southeast,entrenamiento_4,2026-07-06,0.370977
+"L memoria de un día por lane, cargas",Southwest,entrenamiento_4,2026-07-06,0.429036
+"L memoria de un día por lane, cargas",West,entrenamiento_4,2026-07-06,0.400149
+"L reparto de la varianza de la lane, cargas",todo el país,entrenamiento_4,2026-07-06,2.72425
+"L reparto de la varianza de la lane, cargas",hub de origen,entrenamiento_4,2026-07-06,14.071
+"L reparto de la varianza de la lane, cargas",hub de destino,entrenamiento_4,2026-07-06,4.20957
+"L reparto de la varianza de la lane, cargas",propia de la lane,entrenamiento_4,2026-07-06,78.9952
+"L desviación del residuo de la lane, cargas",pequeñas,entrenamiento_4,2026-07-06,0.744512
+"L desviación del residuo de la lane, cargas",medianas,entrenamiento_4,2026-07-06,0.784623
+"L desviación del residuo de la lane, cargas",grandes,entrenamiento_4,2026-07-06,0.569279
+"L memoria de un día por lane, tarifa",todas las lanes,entrenamiento_4,2026-07-06,0.533751
+"L memoria de un día por lane, tarifa",solo el componente propio,entrenamiento_4,2026-07-06,0.471959
+"L memoria de un día por lane, tarifa",pequeñas,entrenamiento_4,2026-07-06,0.495904
+"L memoria de un día por lane, tarifa",medianas,entrenamiento_4,2026-07-06,0.531116
+"L memoria de un día por lane, tarifa",grandes,entrenamiento_4,2026-07-06,0.552397
+"L memoria de un día por lane, tarifa",Northeast,entrenamiento_4,2026-07-06,0.505936
+"L memoria de un día por lane, tarifa",Midwest,entrenamiento_4,2026-07-06,0.511054
+"L memoria de un día por lane, tarifa",Southeast,entrenamiento_4,2026-07-06,0.533386
+"L memoria de un día por lane, tarifa",Southwest,entrenamiento_4,2026-07-06,0.56401
+"L memoria de un día por lane, tarifa",West,entrenamiento_4,2026-07-06,0.584911
+"L reparto de la varianza de la lane, tarifa",todo el país,entrenamiento_4,2026-07-06,7.6866
+"L reparto de la varianza de la lane, tarifa",hub de origen,entrenamiento_4,2026-07-06,8.97007
+"L reparto de la varianza de la lane, tarifa",hub de destino,entrenamiento_4,2026-07-06,3.94191
+"L reparto de la varianza de la lane, tarifa",propia de la lane,entrenamiento_4,2026-07-06,79.4014
+"L desviación del residuo de la lane, tarifa",pequeñas,entrenamiento_4,2026-07-06,0.131232
+"L desviación del residuo de la lane, tarifa",medianas,entrenamiento_4,2026-07-06,0.132583
+"L desviación del residuo de la lane, tarifa",grandes,entrenamiento_4,2026-07-06,0.117992
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,entrenamiento_4,2026-07-06,76.4364
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,entrenamiento_4,2026-07-06,32.7918
+L presencia: con cargas hoy si tuvo ayer (%),medianas,entrenamiento_4,2026-07-06,94.0866
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,entrenamiento_4,2026-07-06,52.234
+L presencia: con cargas hoy si tuvo ayer (%),grandes,entrenamiento_4,2026-07-06,99.6565
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,entrenamiento_4,2026-07-06,70.5838
+L presencia: con cargas hoy si tuvo ayer (%),todas,entrenamiento_4,2026-07-06,92.1324
+L presencia: con cargas hoy si no tuvo ayer (%),todas,entrenamiento_4,2026-07-06,36.8797
+L presencia: % de lanes con cargas por día de la semana,lunes,entrenamiento_4,2026-07-06,88.5659
+L presencia: % de lanes con cargas por día de la semana,martes,entrenamiento_4,2026-07-06,86.8623
+L presencia: % de lanes con cargas por día de la semana,miércoles,entrenamiento_4,2026-07-06,87.9331
+L presencia: % de lanes con cargas por día de la semana,jueves,entrenamiento_4,2026-07-06,85.9624
+L presencia: % de lanes con cargas por día de la semana,viernes,entrenamiento_4,2026-07-06,83.4337
+L presencia: % de lanes con cargas por día de la semana,sábado,entrenamiento_4,2026-07-06,72.6119
+L presencia: % de lanes con cargas por día de la semana,domingo,entrenamiento_4,2026-07-06,72.4836
+S1 mediana del cociente respecto a q2 (%),mínimo,entrenamiento_4,2026-07-06,-26.6297
+S1 mediana del cociente respecto a q2 (%),q1,entrenamiento_4,2026-07-06,-8.69155
+S1 mediana del cociente respecto a q2 (%),q3,entrenamiento_4,2026-07-06,8.29733
+S1 mediana del cociente respecto a q2 (%),p90,entrenamiento_4,2026-07-06,17.7525
+S1 mediana del cociente respecto a q2 (%),máximo,entrenamiento_4,2026-07-06,33.5775
+S1 mediana del cociente respecto a q2 (%),media,entrenamiento_4,2026-07-06,0
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",entrenamiento_4,2026-07-06,-22.0531
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",entrenamiento_4,2026-07-06,27.46
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",entrenamiento_4,2026-07-06,-32.8288
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",entrenamiento_4,2026-07-06,41.0749
+S3 correlación con el residuo de q2,mínimo,entrenamiento_4,2026-07-06,-0.387951
+S3 correlación con el residuo de q2,q1,entrenamiento_4,2026-07-06,-0.242767
+S3 correlación con el residuo de q2,q3,entrenamiento_4,2026-07-06,-0.25636
+S3 correlación con el residuo de q2,p90,entrenamiento_4,2026-07-06,-0.307736
+S3 correlación con el residuo de q2,máximo,entrenamiento_4,2026-07-06,-0.266844
+S3 correlación con el residuo de q2,media,entrenamiento_4,2026-07-06,-0.438524
+S5 desviación de la dispersión log(q3/q1),lane-días,entrenamiento_4,2026-07-06,0.0942185
+S4 memoria de un día de la forma,log(q3/q1),entrenamiento_4,2026-07-06,0.434062
+S4 memoria de un día de la forma,mínimo,entrenamiento_4,2026-07-06,0.488175
+S4 memoria de un día de la forma,máximo,entrenamiento_4,2026-07-06,0.396114
+"1 memoria de un día, cargas (hub)",global,entrenamiento_5,2026-07-13,0.55986
+2 autocorrelación de cargas a 2 días,global,entrenamiento_5,2026-07-13,0.2368
+2 autocorrelación de cargas a 3 días,global,entrenamiento_5,2026-07-13,0.0530452
+"1 memoria de un día, cargas (hub)",NORTHEAST,entrenamiento_5,2026-07-13,0.59412
+"1 memoria de un día, cargas (hub)",SOUTHEAST,entrenamiento_5,2026-07-13,0.523533
+"1 memoria de un día, cargas (hub)",MIDWEST,entrenamiento_5,2026-07-13,0.500751
+"1 memoria de un día, cargas (hub)",SOUTHWEST,entrenamiento_5,2026-07-13,0.690862
+"1 memoria de un día, cargas (hub)",WEST,entrenamiento_5,2026-07-13,0.616141
+"4 memoria de un día, LTR (hub)",global,entrenamiento_5,2026-07-13,0.170167
+"3 memoria de un día, tarifa (hub)",global,entrenamiento_5,2026-07-13,0.60974
+"3 memoria de un día, tarifa (hub)",NORTHEAST,entrenamiento_5,2026-07-13,0.498016
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,entrenamiento_5,2026-07-13,0.626692
+"3 memoria de un día, tarifa (hub)",MIDWEST,entrenamiento_5,2026-07-13,0.598996
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,entrenamiento_5,2026-07-13,0.614874
+"3 memoria de un día, tarifa (hub)",WEST,entrenamiento_5,2026-07-13,0.642927
+5 factor semanal de las cargas,lunes,entrenamiento_5,2026-07-13,1.5105
+5 factor semanal de las cargas,domingo,entrenamiento_5,2026-07-13,0.524765
+6 correlación media dentro de la región,cargas,entrenamiento_5,2026-07-13,0.229007
+7 correlación según distancia (cargas),misma región < 250,entrenamiento_5,2026-07-13,0.551846
+7 correlación según distancia (cargas),misma región 250-500,entrenamiento_5,2026-07-13,0.232893
+7 correlación según distancia (cargas),otra región 250-500,entrenamiento_5,2026-07-13,0.145938
+7 correlación según distancia (cargas),misma región 500-1.000,entrenamiento_5,2026-07-13,0.146417
+7 correlación según distancia (cargas),otra región 500-1.000,entrenamiento_5,2026-07-13,0.11782
+7 correlación según distancia (cargas),misma región 1.000-1.500,entrenamiento_5,2026-07-13,0.113722
+7 correlación según distancia (cargas),otra región 1.000-1.500,entrenamiento_5,2026-07-13,0.0641504
+7 correlación según distancia (cargas),otra región 1.500-2.000,entrenamiento_5,2026-07-13,0.0786213
+7 correlación según distancia (cargas),otra región > 2.000,entrenamiento_5,2026-07-13,0.0463084
+6 correlación media dentro de la región,tarifa,entrenamiento_5,2026-07-13,0.346685
+7 correlación según distancia (tarifa),misma región < 250,entrenamiento_5,2026-07-13,0.601387
+7 correlación según distancia (tarifa),misma región 250-500,entrenamiento_5,2026-07-13,0.374933
+7 correlación según distancia (tarifa),otra región 250-500,entrenamiento_5,2026-07-13,0.325488
+7 correlación según distancia (tarifa),misma región 500-1.000,entrenamiento_5,2026-07-13,0.264687
+7 correlación según distancia (tarifa),otra región 500-1.000,entrenamiento_5,2026-07-13,0.312955
+7 correlación según distancia (tarifa),misma región 1.000-1.500,entrenamiento_5,2026-07-13,0.251691
+7 correlación según distancia (tarifa),otra región 1.000-1.500,entrenamiento_5,2026-07-13,0.257967
+7 correlación según distancia (tarifa),otra región 1.500-2.000,entrenamiento_5,2026-07-13,0.258073
+7 correlación según distancia (tarifa),otra región > 2.000,entrenamiento_5,2026-07-13,0.294187
+12 correlación del log de cargas medias por hub con el real,hubs,entrenamiento_5,2026-07-13,0.995832
+11 pendiente por 30 días (%),volumen,entrenamiento_5,2026-07-13,-19.3178
+11 pendiente por 30 días (%),tarifa,entrenamiento_5,2026-07-13,-10.0099
+8 elasticidad de la tarifa a la distancia,entre lanes,entrenamiento_5,2026-07-13,-0.259666
+9 desbalance: Spearman con el entrenamiento real,hubs,entrenamiento_5,2026-07-13,0.972985
+10 ida y vuelta: cociente mediano,pareja-días,entrenamiento_5,2026-07-13,1.32211
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,entrenamiento_5,2026-07-13,85.0549
+"L memoria de un día por lane, cargas",todas las lanes,entrenamiento_5,2026-07-13,0.401074
+"L memoria de un día por lane, cargas",solo el componente propio,entrenamiento_5,2026-07-13,0.355606
+"L memoria de un día por lane, cargas",pequeñas,entrenamiento_5,2026-07-13,0.291739
+"L memoria de un día por lane, cargas",medianas,entrenamiento_5,2026-07-13,0.382374
+"L memoria de un día por lane, cargas",grandes,entrenamiento_5,2026-07-13,0.462417
+"L memoria de un día por lane, cargas",Northeast,entrenamiento_5,2026-07-13,0.433338
+"L memoria de un día por lane, cargas",Midwest,entrenamiento_5,2026-07-13,0.401941
+"L memoria de un día por lane, cargas",Southeast,entrenamiento_5,2026-07-13,0.379926
+"L memoria de un día por lane, cargas",Southwest,entrenamiento_5,2026-07-13,0.436345
+"L memoria de un día por lane, cargas",West,entrenamiento_5,2026-07-13,0.402798
+"L reparto de la varianza de la lane, cargas",todo el país,entrenamiento_5,2026-07-13,1.93964
+"L reparto de la varianza de la lane, cargas",hub de origen,entrenamiento_5,2026-07-13,13.9448
+"L reparto de la varianza de la lane, cargas",hub de destino,entrenamiento_5,2026-07-13,3.842
+"L reparto de la varianza de la lane, cargas",propia de la lane,entrenamiento_5,2026-07-13,80.2735
+"L desviación del residuo de la lane, cargas",pequeñas,entrenamiento_5,2026-07-13,0.731499
+"L desviación del residuo de la lane, cargas",medianas,entrenamiento_5,2026-07-13,0.777107
+"L desviación del residuo de la lane, cargas",grandes,entrenamiento_5,2026-07-13,0.563814
+"L memoria de un día por lane, tarifa",todas las lanes,entrenamiento_5,2026-07-13,0.559599
+"L memoria de un día por lane, tarifa",solo el componente propio,entrenamiento_5,2026-07-13,0.489145
+"L memoria de un día por lane, tarifa",pequeñas,entrenamiento_5,2026-07-13,0.518894
+"L memoria de un día por lane, tarifa",medianas,entrenamiento_5,2026-07-13,0.554549
+"L memoria de un día por lane, tarifa",grandes,entrenamiento_5,2026-07-13,0.580598
+"L memoria de un día por lane, tarifa",Northeast,entrenamiento_5,2026-07-13,0.533027
+"L memoria de un día por lane, tarifa",Midwest,entrenamiento_5,2026-07-13,0.542836
+"L memoria de un día por lane, tarifa",Southeast,entrenamiento_5,2026-07-13,0.557572
+"L memoria de un día por lane, tarifa",Southwest,entrenamiento_5,2026-07-13,0.577055
+"L memoria de un día por lane, tarifa",West,entrenamiento_5,2026-07-13,0.612479
+"L reparto de la varianza de la lane, tarifa",todo el país,entrenamiento_5,2026-07-13,6.10898
+"L reparto de la varianza de la lane, tarifa",hub de origen,entrenamiento_5,2026-07-13,8.94872
+"L reparto de la varianza de la lane, tarifa",hub de destino,entrenamiento_5,2026-07-13,3.81194
+"L reparto de la varianza de la lane, tarifa",propia de la lane,entrenamiento_5,2026-07-13,81.1304
+"L desviación del residuo de la lane, tarifa",pequeñas,entrenamiento_5,2026-07-13,0.12965
+"L desviación del residuo de la lane, tarifa",medianas,entrenamiento_5,2026-07-13,0.128551
+"L desviación del residuo de la lane, tarifa",grandes,entrenamiento_5,2026-07-13,0.113242
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,entrenamiento_5,2026-07-13,76.0545
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,entrenamiento_5,2026-07-13,30.4703
+L presencia: con cargas hoy si tuvo ayer (%),medianas,entrenamiento_5,2026-07-13,93.6683
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,entrenamiento_5,2026-07-13,48.7638
+L presencia: con cargas hoy si tuvo ayer (%),grandes,entrenamiento_5,2026-07-13,99.5804
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,entrenamiento_5,2026-07-13,63.9794
+L presencia: con cargas hoy si tuvo ayer (%),todas,entrenamiento_5,2026-07-13,91.9783
+L presencia: con cargas hoy si no tuvo ayer (%),todas,entrenamiento_5,2026-07-13,34.5664
+L presencia: % de lanes con cargas por día de la semana,lunes,entrenamiento_5,2026-07-13,87.6006
+L presencia: % de lanes con cargas por día de la semana,martes,entrenamiento_5,2026-07-13,85.9563
+L presencia: % de lanes con cargas por día de la semana,miércoles,entrenamiento_5,2026-07-13,86.7342
+L presencia: % de lanes con cargas por día de la semana,jueves,entrenamiento_5,2026-07-13,84.6858
+L presencia: % de lanes con cargas por día de la semana,viernes,entrenamiento_5,2026-07-13,82.2567
+L presencia: % de lanes con cargas por día de la semana,sábado,entrenamiento_5,2026-07-13,71.352
+L presencia: % de lanes con cargas por día de la semana,domingo,entrenamiento_5,2026-07-13,71.2324
+S1 mediana del cociente respecto a q2 (%),mínimo,entrenamiento_5,2026-07-13,-26.7903
+S1 mediana del cociente respecto a q2 (%),q1,entrenamiento_5,2026-07-13,-8.65821
+S1 mediana del cociente respecto a q2 (%),q3,entrenamiento_5,2026-07-13,8.37696
+S1 mediana del cociente respecto a q2 (%),p90,entrenamiento_5,2026-07-13,17.8962
+S1 mediana del cociente respecto a q2 (%),máximo,entrenamiento_5,2026-07-13,34.0991
+S1 mediana del cociente respecto a q2 (%),media,entrenamiento_5,2026-07-13,0.0426909
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",entrenamiento_5,2026-07-13,-21.8272
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",entrenamiento_5,2026-07-13,27.9803
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",entrenamiento_5,2026-07-13,-33.2695
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",entrenamiento_5,2026-07-13,41.4052
+S3 correlación con el residuo de q2,mínimo,entrenamiento_5,2026-07-13,-0.375105
+S3 correlación con el residuo de q2,q1,entrenamiento_5,2026-07-13,-0.241527
+S3 correlación con el residuo de q2,q3,entrenamiento_5,2026-07-13,-0.263528
+S3 correlación con el residuo de q2,p90,entrenamiento_5,2026-07-13,-0.310525
+S3 correlación con el residuo de q2,máximo,entrenamiento_5,2026-07-13,-0.271582
+S3 correlación con el residuo de q2,media,entrenamiento_5,2026-07-13,-0.439333
+S5 desviación de la dispersión log(q3/q1),lane-días,entrenamiento_5,2026-07-13,0.0938133
+S4 memoria de un día de la forma,log(q3/q1),entrenamiento_5,2026-07-13,0.452222
+S4 memoria de un día de la forma,mínimo,entrenamiento_5,2026-07-13,0.505926
+S4 memoria de un día de la forma,máximo,entrenamiento_5,2026-07-13,0.412462
+"1 memoria de un día, cargas (hub)",global,entrenamiento_6,2026-07-20,0.503413
+2 autocorrelación de cargas a 2 días,global,entrenamiento_6,2026-07-20,0.12906
+2 autocorrelación de cargas a 3 días,global,entrenamiento_6,2026-07-20,-0.0684301
+"1 memoria de un día, cargas (hub)",NORTHEAST,entrenamiento_6,2026-07-20,0.419251
+"1 memoria de un día, cargas (hub)",SOUTHEAST,entrenamiento_6,2026-07-20,0.451782
+"1 memoria de un día, cargas (hub)",MIDWEST,entrenamiento_6,2026-07-20,0.506553
+"1 memoria de un día, cargas (hub)",SOUTHWEST,entrenamiento_6,2026-07-20,0.581436
+"1 memoria de un día, cargas (hub)",WEST,entrenamiento_6,2026-07-20,0.563281
+"4 memoria de un día, LTR (hub)",global,entrenamiento_6,2026-07-20,0.178089
+"3 memoria de un día, tarifa (hub)",global,entrenamiento_6,2026-07-20,0.605652
+"3 memoria de un día, tarifa (hub)",NORTHEAST,entrenamiento_6,2026-07-20,0.573997
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,entrenamiento_6,2026-07-20,0.604298
+"3 memoria de un día, tarifa (hub)",MIDWEST,entrenamiento_6,2026-07-20,0.59017
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,entrenamiento_6,2026-07-20,0.597741
+"3 memoria de un día, tarifa (hub)",WEST,entrenamiento_6,2026-07-20,0.649334
+5 factor semanal de las cargas,lunes,entrenamiento_6,2026-07-20,1.54015
+5 factor semanal de las cargas,domingo,entrenamiento_6,2026-07-20,0.537247
+6 correlación media dentro de la región,cargas,entrenamiento_6,2026-07-20,0.236313
+7 correlación según distancia (cargas),misma región < 250,entrenamiento_6,2026-07-20,0.572787
+7 correlación según distancia (cargas),misma región 250-500,entrenamiento_6,2026-07-20,0.247919
+7 correlación según distancia (cargas),otra región 250-500,entrenamiento_6,2026-07-20,0.200915
+7 correlación según distancia (cargas),misma región 500-1.000,entrenamiento_6,2026-07-20,0.135161
+7 correlación según distancia (cargas),otra región 500-1.000,entrenamiento_6,2026-07-20,0.150068
+7 correlación según distancia (cargas),misma región 1.000-1.500,entrenamiento_6,2026-07-20,0.175784
+7 correlación según distancia (cargas),otra región 1.000-1.500,entrenamiento_6,2026-07-20,0.0845969
+7 correlación según distancia (cargas),otra región 1.500-2.000,entrenamiento_6,2026-07-20,0.0969608
+7 correlación según distancia (cargas),otra región > 2.000,entrenamiento_6,2026-07-20,0.0514328
+6 correlación media dentro de la región,tarifa,entrenamiento_6,2026-07-20,0.375032
+7 correlación según distancia (tarifa),misma región < 250,entrenamiento_6,2026-07-20,0.61462
+7 correlación según distancia (tarifa),misma región 250-500,entrenamiento_6,2026-07-20,0.411455
+7 correlación según distancia (tarifa),otra región 250-500,entrenamiento_6,2026-07-20,0.417414
+7 correlación según distancia (tarifa),misma región 500-1.000,entrenamiento_6,2026-07-20,0.296725
+7 correlación según distancia (tarifa),otra región 500-1.000,entrenamiento_6,2026-07-20,0.332638
+7 correlación según distancia (tarifa),misma región 1.000-1.500,entrenamiento_6,2026-07-20,0.25124
+7 correlación según distancia (tarifa),otra región 1.000-1.500,entrenamiento_6,2026-07-20,0.266978
+7 correlación según distancia (tarifa),otra región 1.500-2.000,entrenamiento_6,2026-07-20,0.272664
+7 correlación según distancia (tarifa),otra región > 2.000,entrenamiento_6,2026-07-20,0.308614
+12 correlación del log de cargas medias por hub con el real,hubs,entrenamiento_6,2026-07-20,0.990229
+11 pendiente por 30 días (%),volumen,entrenamiento_6,2026-07-20,-13.9937
+11 pendiente por 30 días (%),tarifa,entrenamiento_6,2026-07-20,-4.37542
+8 elasticidad de la tarifa a la distancia,entre lanes,entrenamiento_6,2026-07-20,-0.258577
+9 desbalance: Spearman con el entrenamiento real,hubs,entrenamiento_6,2026-07-20,0.946773
+10 ida y vuelta: cociente mediano,pareja-días,entrenamiento_6,2026-07-20,1.32791
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,entrenamiento_6,2026-07-20,86.8505
+"L memoria de un día por lane, cargas",todas las lanes,entrenamiento_6,2026-07-20,0.376036
+"L memoria de un día por lane, cargas",solo el componente propio,entrenamiento_6,2026-07-20,0.352227
+"L memoria de un día por lane, cargas",pequeñas,entrenamiento_6,2026-07-20,0.296588
+"L memoria de un día por lane, cargas",medianas,entrenamiento_6,2026-07-20,0.36079
+"L memoria de un día por lane, cargas",grandes,entrenamiento_6,2026-07-20,0.420366
+"L memoria de un día por lane, cargas",Northeast,entrenamiento_6,2026-07-20,0.376646
+"L memoria de un día por lane, cargas",Midwest,entrenamiento_6,2026-07-20,0.394625
+"L memoria de un día por lane, cargas",Southeast,entrenamiento_6,2026-07-20,0.358034
+"L memoria de un día por lane, cargas",Southwest,entrenamiento_6,2026-07-20,0.385567
+"L memoria de un día por lane, cargas",West,entrenamiento_6,2026-07-20,0.365195
+"L reparto de la varianza de la lane, cargas",todo el país,entrenamiento_6,2026-07-20,1.30419
+"L reparto de la varianza de la lane, cargas",hub de origen,entrenamiento_6,2026-07-20,13.4526
+"L reparto de la varianza de la lane, cargas",hub de destino,entrenamiento_6,2026-07-20,3.90698
+"L reparto de la varianza de la lane, cargas",propia de la lane,entrenamiento_6,2026-07-20,81.3362
+"L desviación del residuo de la lane, cargas",pequeñas,entrenamiento_6,2026-07-20,0.726758
+"L desviación del residuo de la lane, cargas",medianas,entrenamiento_6,2026-07-20,0.772377
+"L desviación del residuo de la lane, cargas",grandes,entrenamiento_6,2026-07-20,0.557369
+"L memoria de un día por lane, tarifa",todas las lanes,entrenamiento_6,2026-07-20,0.562172
+"L memoria de un día por lane, tarifa",solo el componente propio,entrenamiento_6,2026-07-20,0.483505
+"L memoria de un día por lane, tarifa",pequeñas,entrenamiento_6,2026-07-20,0.521879
+"L memoria de un día por lane, tarifa",medianas,entrenamiento_6,2026-07-20,0.564722
+"L memoria de un día por lane, tarifa",grandes,entrenamiento_6,2026-07-20,0.576134
+"L memoria de un día por lane, tarifa",Northeast,entrenamiento_6,2026-07-20,0.533832
+"L memoria de un día por lane, tarifa",Midwest,entrenamiento_6,2026-07-20,0.540175
+"L memoria de un día por lane, tarifa",Southeast,entrenamiento_6,2026-07-20,0.57293
+"L memoria de un día por lane, tarifa",Southwest,entrenamiento_6,2026-07-20,0.588521
+"L memoria de un día por lane, tarifa",West,entrenamiento_6,2026-07-20,0.593711
+"L reparto de la varianza de la lane, tarifa",todo el país,entrenamiento_6,2026-07-20,7.37142
+"L reparto de la varianza de la lane, tarifa",hub de origen,entrenamiento_6,2026-07-20,9.86768
+"L reparto de la varianza de la lane, tarifa",hub de destino,entrenamiento_6,2026-07-20,3.94919
+"L reparto de la varianza de la lane, tarifa",propia de la lane,entrenamiento_6,2026-07-20,78.8117
+"L desviación del residuo de la lane, tarifa",pequeñas,entrenamiento_6,2026-07-20,0.126647
+"L desviación del residuo de la lane, tarifa",medianas,entrenamiento_6,2026-07-20,0.125642
+"L desviación del residuo de la lane, tarifa",grandes,entrenamiento_6,2026-07-20,0.110897
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,entrenamiento_6,2026-07-20,75.5929
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,entrenamiento_6,2026-07-20,28.4045
+L presencia: con cargas hoy si tuvo ayer (%),medianas,entrenamiento_6,2026-07-20,93.1937
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,entrenamiento_6,2026-07-20,45.6757
+L presencia: con cargas hoy si tuvo ayer (%),grandes,entrenamiento_6,2026-07-20,99.5186
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,entrenamiento_6,2026-07-20,59.64
+L presencia: con cargas hoy si tuvo ayer (%),todas,entrenamiento_6,2026-07-20,91.805
+L presencia: con cargas hoy si no tuvo ayer (%),todas,entrenamiento_6,2026-07-20,32.4963
+L presencia: % de lanes con cargas por día de la semana,lunes,entrenamiento_6,2026-07-20,86.5898
+L presencia: % de lanes con cargas por día de la semana,martes,entrenamiento_6,2026-07-20,84.7206
+L presencia: % de lanes con cargas por día de la semana,miércoles,entrenamiento_6,2026-07-20,85.3407
+L presencia: % de lanes con cargas por día de la semana,jueves,entrenamiento_6,2026-07-20,83.1744
+L presencia: % de lanes con cargas por día de la semana,viernes,entrenamiento_6,2026-07-20,80.9592
+L presencia: % de lanes con cargas por día de la semana,sábado,entrenamiento_6,2026-07-20,70.3732
+L presencia: % de lanes con cargas por día de la semana,domingo,entrenamiento_6,2026-07-20,70.1802
+S1 mediana del cociente respecto a q2 (%),mínimo,entrenamiento_6,2026-07-20,-27.6395
+S1 mediana del cociente respecto a q2 (%),q1,entrenamiento_6,2026-07-20,-8.66022
+S1 mediana del cociente respecto a q2 (%),q3,entrenamiento_6,2026-07-20,8.31046
+S1 mediana del cociente respecto a q2 (%),p90,entrenamiento_6,2026-07-20,17.7661
+S1 mediana del cociente respecto a q2 (%),máximo,entrenamiento_6,2026-07-20,34.5081
+S1 mediana del cociente respecto a q2 (%),media,entrenamiento_6,2026-07-20,-0.0294529
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",entrenamiento_6,2026-07-20,-22.0346
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",entrenamiento_6,2026-07-20,28.0185
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",entrenamiento_6,2026-07-20,-34.1503
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",entrenamiento_6,2026-07-20,41.9095
+S3 correlación con el residuo de q2,mínimo,entrenamiento_6,2026-07-20,-0.387663
+S3 correlación con el residuo de q2,q1,entrenamiento_6,2026-07-20,-0.246727
+S3 correlación con el residuo de q2,q3,entrenamiento_6,2026-07-20,-0.271831
+S3 correlación con el residuo de q2,p90,entrenamiento_6,2026-07-20,-0.314359
+S3 correlación con el residuo de q2,máximo,entrenamiento_6,2026-07-20,-0.25837
+S3 correlación con el residuo de q2,media,entrenamiento_6,2026-07-20,-0.450151
+S5 desviación de la dispersión log(q3/q1),lane-días,entrenamiento_6,2026-07-20,0.0912497
+S4 memoria de un día de la forma,log(q3/q1),entrenamiento_6,2026-07-20,0.442118
+S4 memoria de un día de la forma,mínimo,entrenamiento_6,2026-07-20,0.497566
+S4 memoria de un día de la forma,máximo,entrenamiento_6,2026-07-20,0.408765
+"1 memoria de un día, cargas (hub)",global,entrenamiento_7,2026-07-27,0.637964
+2 autocorrelación de cargas a 2 días,global,entrenamiento_7,2026-07-27,0.319627
+2 autocorrelación de cargas a 3 días,global,entrenamiento_7,2026-07-27,0.125324
+"1 memoria de un día, cargas (hub)",NORTHEAST,entrenamiento_7,2026-07-27,0.689581
+"1 memoria de un día, cargas (hub)",SOUTHEAST,entrenamiento_7,2026-07-27,0.639538
+"1 memoria de un día, cargas (hub)",MIDWEST,entrenamiento_7,2026-07-27,0.702911
+"1 memoria de un día, cargas (hub)",SOUTHWEST,entrenamiento_7,2026-07-27,0.528304
+"1 memoria de un día, cargas (hub)",WEST,entrenamiento_7,2026-07-27,0.574774
+"4 memoria de un día, LTR (hub)",global,entrenamiento_7,2026-07-27,0.178976
+"3 memoria de un día, tarifa (hub)",global,entrenamiento_7,2026-07-27,0.623778
+"3 memoria de un día, tarifa (hub)",NORTHEAST,entrenamiento_7,2026-07-27,0.747754
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,entrenamiento_7,2026-07-27,0.591501
+"3 memoria de un día, tarifa (hub)",MIDWEST,entrenamiento_7,2026-07-27,0.614909
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,entrenamiento_7,2026-07-27,0.557337
+"3 memoria de un día, tarifa (hub)",WEST,entrenamiento_7,2026-07-27,0.677328
+5 factor semanal de las cargas,lunes,entrenamiento_7,2026-07-27,1.53047
+5 factor semanal de las cargas,domingo,entrenamiento_7,2026-07-27,0.515733
+6 correlación media dentro de la región,cargas,entrenamiento_7,2026-07-27,0.440314
+7 correlación según distancia (cargas),misma región < 250,entrenamiento_7,2026-07-27,0.69655
+7 correlación según distancia (cargas),misma región 250-500,entrenamiento_7,2026-07-27,0.473286
+7 correlación según distancia (cargas),otra región 250-500,entrenamiento_7,2026-07-27,0.543212
+7 correlación según distancia (cargas),misma región 500-1.000,entrenamiento_7,2026-07-27,0.36068
+7 correlación según distancia (cargas),otra región 500-1.000,entrenamiento_7,2026-07-27,0.427115
+7 correlación según distancia (cargas),misma región 1.000-1.500,entrenamiento_7,2026-07-27,0.308174
+7 correlación según distancia (cargas),otra región 1.000-1.500,entrenamiento_7,2026-07-27,0.27389
+7 correlación según distancia (cargas),otra región 1.500-2.000,entrenamiento_7,2026-07-27,0.216108
+7 correlación según distancia (cargas),otra región > 2.000,entrenamiento_7,2026-07-27,0.199424
+6 correlación media dentro de la región,tarifa,entrenamiento_7,2026-07-27,0.348478
+7 correlación según distancia (tarifa),misma región < 250,entrenamiento_7,2026-07-27,0.603015
+7 correlación según distancia (tarifa),misma región 250-500,entrenamiento_7,2026-07-27,0.373449
+7 correlación según distancia (tarifa),otra región 250-500,entrenamiento_7,2026-07-27,0.419268
+7 correlación según distancia (tarifa),misma región 500-1.000,entrenamiento_7,2026-07-27,0.276164
+7 correlación según distancia (tarifa),otra región 500-1.000,entrenamiento_7,2026-07-27,0.240851
+7 correlación según distancia (tarifa),misma región 1.000-1.500,entrenamiento_7,2026-07-27,0.208829
+7 correlación según distancia (tarifa),otra región 1.000-1.500,entrenamiento_7,2026-07-27,0.178229
+7 correlación según distancia (tarifa),otra región 1.500-2.000,entrenamiento_7,2026-07-27,0.19697
+7 correlación según distancia (tarifa),otra región > 2.000,entrenamiento_7,2026-07-27,0.22248
+12 correlación del log de cargas medias por hub con el real,hubs,entrenamiento_7,2026-07-27,0.976445
+11 pendiente por 30 días (%),volumen,entrenamiento_7,2026-07-27,-49.1715
+11 pendiente por 30 días (%),tarifa,entrenamiento_7,2026-07-27,2.17749
+8 elasticidad de la tarifa a la distancia,entre lanes,entrenamiento_7,2026-07-27,-0.251148
+9 desbalance: Spearman con el entrenamiento real,hubs,entrenamiento_7,2026-07-27,0.912146
+10 ida y vuelta: cociente mediano,pareja-días,entrenamiento_7,2026-07-27,1.34761
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,entrenamiento_7,2026-07-27,87.32
+"L memoria de un día por lane, cargas",todas las lanes,entrenamiento_7,2026-07-27,0.409888
+"L memoria de un día por lane, cargas",solo el componente propio,entrenamiento_7,2026-07-27,0.34479
+"L memoria de un día por lane, cargas",pequeñas,entrenamiento_7,2026-07-27,0.296061
+"L memoria de un día por lane, cargas",medianas,entrenamiento_7,2026-07-27,0.355827
+"L memoria de un día por lane, cargas",grandes,entrenamiento_7,2026-07-27,0.493449
+"L memoria de un día por lane, cargas",Northeast,entrenamiento_7,2026-07-27,0.435114
+"L memoria de un día por lane, cargas",Midwest,entrenamiento_7,2026-07-27,0.451343
+"L memoria de un día por lane, cargas",Southeast,entrenamiento_7,2026-07-27,0.383361
+"L memoria de un día por lane, cargas",Southwest,entrenamiento_7,2026-07-27,0.356875
+"L memoria de un día por lane, cargas",West,entrenamiento_7,2026-07-27,0.376208
+"L reparto de la varianza de la lane, cargas",todo el país,entrenamiento_7,2026-07-27,3.41258
+"L reparto de la varianza de la lane, cargas",hub de origen,entrenamiento_7,2026-07-27,14.7794
+"L reparto de la varianza de la lane, cargas",hub de destino,entrenamiento_7,2026-07-27,4.78171
+"L reparto de la varianza de la lane, cargas",propia de la lane,entrenamiento_7,2026-07-27,77.0263
+"L desviación del residuo de la lane, cargas",pequeñas,entrenamiento_7,2026-07-27,0.714759
+"L desviación del residuo de la lane, cargas",medianas,entrenamiento_7,2026-07-27,0.773562
+"L desviación del residuo de la lane, cargas",grandes,entrenamiento_7,2026-07-27,0.620785
+"L memoria de un día por lane, tarifa",todas las lanes,entrenamiento_7,2026-07-27,0.579953
+"L memoria de un día por lane, tarifa",solo el componente propio,entrenamiento_7,2026-07-27,0.482002
+"L memoria de un día por lane, tarifa",pequeñas,entrenamiento_7,2026-07-27,0.53813
+"L memoria de un día por lane, tarifa",medianas,entrenamiento_7,2026-07-27,0.584791
+"L memoria de un día por lane, tarifa",grandes,entrenamiento_7,2026-07-27,0.591126
+"L memoria de un día por lane, tarifa",Northeast,entrenamiento_7,2026-07-27,0.609951
+"L memoria de un día por lane, tarifa",Midwest,entrenamiento_7,2026-07-27,0.562942
+"L memoria de un día por lane, tarifa",Southeast,entrenamiento_7,2026-07-27,0.582031
+"L memoria de un día por lane, tarifa",Southwest,entrenamiento_7,2026-07-27,0.540632
+"L memoria de un día por lane, tarifa",West,entrenamiento_7,2026-07-27,0.624616
+"L reparto de la varianza de la lane, tarifa",todo el país,entrenamiento_7,2026-07-27,7.40025
+"L reparto de la varianza de la lane, tarifa",hub de origen,entrenamiento_7,2026-07-27,15.0572
+"L reparto de la varianza de la lane, tarifa",hub de destino,entrenamiento_7,2026-07-27,5.6141
+"L reparto de la varianza de la lane, tarifa",propia de la lane,entrenamiento_7,2026-07-27,71.9284
+"L desviación del residuo de la lane, tarifa",pequeñas,entrenamiento_7,2026-07-27,0.131445
+"L desviación del residuo de la lane, tarifa",medianas,entrenamiento_7,2026-07-27,0.129435
+"L desviación del residuo de la lane, tarifa",grandes,entrenamiento_7,2026-07-27,0.117519
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,entrenamiento_7,2026-07-27,73.9021
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,entrenamiento_7,2026-07-27,26.2046
+L presencia: con cargas hoy si tuvo ayer (%),medianas,entrenamiento_7,2026-07-27,91.6721
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,entrenamiento_7,2026-07-27,41.3474
+L presencia: con cargas hoy si tuvo ayer (%),grandes,entrenamiento_7,2026-07-27,99.0921
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,entrenamiento_7,2026-07-27,53.3427
+L presencia: con cargas hoy si tuvo ayer (%),todas,entrenamiento_7,2026-07-27,90.9068
+L presencia: con cargas hoy si no tuvo ayer (%),todas,entrenamiento_7,2026-07-27,30.4793
+L presencia: % de lanes con cargas por día de la semana,lunes,entrenamiento_7,2026-07-27,83.7748
+L presencia: % de lanes con cargas por día de la semana,martes,entrenamiento_7,2026-07-27,82.5175
+L presencia: % de lanes con cargas por día de la semana,miércoles,entrenamiento_7,2026-07-27,82.2463
+L presencia: % de lanes con cargas por día de la semana,jueves,entrenamiento_7,2026-07-27,81.1094
+L presencia: % de lanes con cargas por día de la semana,viernes,entrenamiento_7,2026-07-27,78.5389
+L presencia: % de lanes con cargas por día de la semana,sábado,entrenamiento_7,2026-07-27,67.504
+L presencia: % de lanes con cargas por día de la semana,domingo,entrenamiento_7,2026-07-27,66.5645
+S1 mediana del cociente respecto a q2 (%),mínimo,entrenamiento_7,2026-07-27,-28.9372
+S1 mediana del cociente respecto a q2 (%),q1,entrenamiento_7,2026-07-27,-8.81746
+S1 mediana del cociente respecto a q2 (%),q3,entrenamiento_7,2026-07-27,8.51599
+S1 mediana del cociente respecto a q2 (%),p90,entrenamiento_7,2026-07-27,18.2284
+S1 mediana del cociente respecto a q2 (%),máximo,entrenamiento_7,2026-07-27,35.9251
+S1 mediana del cociente respecto a q2 (%),media,entrenamiento_7,2026-07-27,0.0392745
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",entrenamiento_7,2026-07-27,-22.665
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",entrenamiento_7,2026-07-27,28.7615
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",entrenamiento_7,2026-07-27,-35.2849
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",entrenamiento_7,2026-07-27,43.917
+S3 correlación con el residuo de q2,mínimo,entrenamiento_7,2026-07-27,-0.424082
+S3 correlación con el residuo de q2,q1,entrenamiento_7,2026-07-27,-0.239392
+S3 correlación con el residuo de q2,q3,entrenamiento_7,2026-07-27,-0.278546
+S3 correlación con el residuo de q2,p90,entrenamiento_7,2026-07-27,-0.321318
+S3 correlación con el residuo de q2,máximo,entrenamiento_7,2026-07-27,-0.24452
+S3 correlación con el residuo de q2,media,entrenamiento_7,2026-07-27,-0.460198
+S5 desviación de la dispersión log(q3/q1),lane-días,entrenamiento_7,2026-07-27,0.0911289
+S4 memoria de un día de la forma,log(q3/q1),entrenamiento_7,2026-07-27,0.438879
+S4 memoria de un día de la forma,mínimo,entrenamiento_7,2026-07-27,0.485089
+S4 memoria de un día de la forma,máximo,entrenamiento_7,2026-07-27,0.392393
+"1 memoria de un día, cargas (hub)",global,validacion,2026-09-01,0.454607
+2 autocorrelación de cargas a 2 días,global,validacion,2026-09-01,0.27262
+2 autocorrelación de cargas a 3 días,global,validacion,2026-09-01,0.0784481
+"1 memoria de un día, cargas (hub)",NORTHEAST,validacion,2026-09-01,0.418811
+"1 memoria de un día, cargas (hub)",SOUTHEAST,validacion,2026-09-01,0.369876
+"1 memoria de un día, cargas (hub)",MIDWEST,validacion,2026-09-01,0.389133
+"1 memoria de un día, cargas (hub)",SOUTHWEST,validacion,2026-09-01,0.583416
+"1 memoria de un día, cargas (hub)",WEST,validacion,2026-09-01,0.623595
+"4 memoria de un día, LTR (hub)",global,validacion,2026-09-01,0.0741131
+"3 memoria de un día, tarifa (hub)",global,validacion,2026-09-01,0.484549
+"3 memoria de un día, tarifa (hub)",NORTHEAST,validacion,2026-09-01,0.573212
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,validacion,2026-09-01,0.404836
+"3 memoria de un día, tarifa (hub)",MIDWEST,validacion,2026-09-01,0.516047
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,validacion,2026-09-01,0.484105
+"3 memoria de un día, tarifa (hub)",WEST,validacion,2026-09-01,0.521727
+5 factor semanal de las cargas,lunes,validacion,2026-09-01,1.18879
+5 factor semanal de las cargas,domingo,validacion,2026-09-01,0.511694
+6 correlación media dentro de la región,cargas,validacion,2026-09-01,0.593998
+7 correlación según distancia (cargas),misma región < 250,validacion,2026-09-01,0.765527
+7 correlación según distancia (cargas),misma región 250-500,validacion,2026-09-01,0.618099
+7 correlación según distancia (cargas),otra región 250-500,validacion,2026-09-01,0.619467
+7 correlación según distancia (cargas),misma región 500-1.000,validacion,2026-09-01,0.544854
+7 correlación según distancia (cargas),otra región 500-1.000,validacion,2026-09-01,0.581468
+7 correlación según distancia (cargas),misma región 1.000-1.500,validacion,2026-09-01,0.471699
+7 correlación según distancia (cargas),otra región 1.000-1.500,validacion,2026-09-01,0.475465
+7 correlación según distancia (cargas),otra región 1.500-2.000,validacion,2026-09-01,0.451777
+7 correlación según distancia (cargas),otra región > 2.000,validacion,2026-09-01,0.539263
+6 correlación media dentro de la región,tarifa,validacion,2026-09-01,0.216123
+7 correlación según distancia (tarifa),misma región < 250,validacion,2026-09-01,0.505362
+7 correlación según distancia (tarifa),misma región 250-500,validacion,2026-09-01,0.232597
+7 correlación según distancia (tarifa),otra región 250-500,validacion,2026-09-01,0.123663
+7 correlación según distancia (tarifa),misma región 500-1.000,validacion,2026-09-01,0.141032
+7 correlación según distancia (tarifa),otra región 500-1.000,validacion,2026-09-01,0.0474793
+7 correlación según distancia (tarifa),misma región 1.000-1.500,validacion,2026-09-01,0.0646744
+7 correlación según distancia (tarifa),otra región 1.000-1.500,validacion,2026-09-01,0.0318245
+7 correlación según distancia (tarifa),otra región 1.500-2.000,validacion,2026-09-01,0.0157188
+7 correlación según distancia (tarifa),otra región > 2.000,validacion,2026-09-01,-0.00634441
+12 correlación del log de cargas medias por hub con el real,hubs,validacion,2026-09-01,0.963202
+11 pendiente por 30 días (%),volumen,validacion,2026-09-01,-17.7447
+11 pendiente por 30 días (%),tarifa,validacion,2026-09-01,3.47559
+8 elasticidad de la tarifa a la distancia,entre lanes,validacion,2026-09-01,-0.211219
+9 desbalance: Spearman con el entrenamiento real,hubs,validacion,2026-09-01,0.834889
+10 ida y vuelta: cociente mediano,pareja-días,validacion,2026-09-01,1.44785
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,validacion,2026-09-01,94.1672
+"L memoria de un día por lane, cargas",todas las lanes,validacion,2026-09-01,0.351998
+"L memoria de un día por lane, cargas",solo el componente propio,validacion,2026-09-01,0.333004
+"L memoria de un día por lane, cargas",pequeñas,validacion,2026-09-01,0.273144
+"L memoria de un día por lane, cargas",medianas,validacion,2026-09-01,0.324141
+"L memoria de un día por lane, cargas",grandes,validacion,2026-09-01,0.404575
+"L memoria de un día por lane, cargas",Northeast,validacion,2026-09-01,0.375397
+"L memoria de un día por lane, cargas",Midwest,validacion,2026-09-01,0.360364
+"L memoria de un día por lane, cargas",Southeast,validacion,2026-09-01,0.328469
+"L memoria de un día por lane, cargas",Southwest,validacion,2026-09-01,0.329233
+"L memoria de un día por lane, cargas",West,validacion,2026-09-01,0.383776
+"L reparto de la varianza de la lane, cargas",todo el país,validacion,2026-09-01,6.41917
+"L reparto de la varianza de la lane, cargas",hub de origen,validacion,2026-09-01,11.7924
+"L reparto de la varianza de la lane, cargas",hub de destino,validacion,2026-09-01,6.46951
+"L reparto de la varianza de la lane, cargas",propia de la lane,validacion,2026-09-01,75.3189
+"L desviación del residuo de la lane, cargas",pequeñas,validacion,2026-09-01,0.752366
+"L desviación del residuo de la lane, cargas",medianas,validacion,2026-09-01,0.790599
+"L desviación del residuo de la lane, cargas",grandes,validacion,2026-09-01,0.614622
+"L memoria de un día por lane, tarifa",todas las lanes,validacion,2026-09-01,0.420665
+"L memoria de un día por lane, tarifa",solo el componente propio,validacion,2026-09-01,0.37431
+"L memoria de un día por lane, tarifa",pequeñas,validacion,2026-09-01,0.422595
+"L memoria de un día por lane, tarifa",medianas,validacion,2026-09-01,0.447779
+"L memoria de un día por lane, tarifa",grandes,validacion,2026-09-01,0.398711
+"L memoria de un día por lane, tarifa",Northeast,validacion,2026-09-01,0.391111
+"L memoria de un día por lane, tarifa",Midwest,validacion,2026-09-01,0.400317
+"L memoria de un día por lane, tarifa",Southeast,validacion,2026-09-01,0.412397
+"L memoria de un día por lane, tarifa",Southwest,validacion,2026-09-01,0.476725
+"L memoria de un día por lane, tarifa",West,validacion,2026-09-01,0.478728
+"L reparto de la varianza de la lane, tarifa",todo el país,validacion,2026-09-01,0.138503
+"L reparto de la varianza de la lane, tarifa",hub de origen,validacion,2026-09-01,19.5288
+"L reparto de la varianza de la lane, tarifa",hub de destino,validacion,2026-09-01,16.5547
+"L reparto de la varianza de la lane, tarifa",propia de la lane,validacion,2026-09-01,63.7779
+"L desviación del residuo de la lane, tarifa",pequeñas,validacion,2026-09-01,0.162114
+"L desviación del residuo de la lane, tarifa",medianas,validacion,2026-09-01,0.158013
+"L desviación del residuo de la lane, tarifa",grandes,validacion,2026-09-01,0.150242
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,validacion,2026-09-01,75.947
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,validacion,2026-09-01,26.5674
+L presencia: con cargas hoy si tuvo ayer (%),medianas,validacion,2026-09-01,92.1854
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,validacion,2026-09-01,43.2694
+L presencia: con cargas hoy si tuvo ayer (%),grandes,validacion,2026-09-01,99.324
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,validacion,2026-09-01,58.9338
+L presencia: con cargas hoy si tuvo ayer (%),todas,validacion,2026-09-01,91.5691
+L presencia: con cargas hoy si no tuvo ayer (%),todas,validacion,2026-09-01,31.1233
+L presencia: % de lanes con cargas por día de la semana,lunes,validacion,2026-09-01,81.8254
+L presencia: % de lanes con cargas por día de la semana,martes,validacion,2026-09-01,83.0644
+L presencia: % de lanes con cargas por día de la semana,miércoles,validacion,2026-09-01,84.664
+L presencia: % de lanes con cargas por día de la semana,jueves,validacion,2026-09-01,83.769
+L presencia: % de lanes con cargas por día de la semana,viernes,validacion,2026-09-01,80.7619
+L presencia: % de lanes con cargas por día de la semana,sábado,validacion,2026-09-01,67.965
+L presencia: % de lanes con cargas por día de la semana,domingo,validacion,2026-09-01,67.5791
+S1 mediana del cociente respecto a q2 (%),mínimo,validacion,2026-09-01,-34.4595
+S1 mediana del cociente respecto a q2 (%),q1,validacion,2026-09-01,-9.87715
+S1 mediana del cociente respecto a q2 (%),q3,validacion,2026-09-01,9.01278
+S1 mediana del cociente respecto a q2 (%),p90,validacion,2026-09-01,19.2099
+S1 mediana del cociente respecto a q2 (%),máximo,validacion,2026-09-01,39.5833
+S1 mediana del cociente respecto a q2 (%),media,validacion,2026-09-01,-0.163075
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",validacion,2026-09-01,-26.9453
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",validacion,2026-09-01,31.2203
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",validacion,2026-09-01,-38.5965
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",validacion,2026-09-01,50.1831
+S3 correlación con el residuo de q2,mínimo,validacion,2026-09-01,-0.419913
+S3 correlación con el residuo de q2,q1,validacion,2026-09-01,-0.211726
+S3 correlación con el residuo de q2,q3,validacion,2026-09-01,-0.402629
+S3 correlación con el residuo de q2,p90,validacion,2026-09-01,-0.445473
+S3 correlación con el residuo de q2,máximo,validacion,2026-09-01,-0.365756
+S3 correlación con el residuo de q2,media,validacion,2026-09-01,-0.577762
+S5 desviación de la dispersión log(q3/q1),lane-días,validacion,2026-09-01,0.0896354
+S4 memoria de un día de la forma,log(q3/q1),validacion,2026-09-01,0.346755
+S4 memoria de un día de la forma,mínimo,validacion,2026-09-01,0.397852
+S4 memoria de un día de la forma,máximo,validacion,2026-09-01,0.314831
+"1 memoria de un día, cargas (hub)",global,prueba,2026-10-01,0.59817
+2 autocorrelación de cargas a 2 días,global,prueba,2026-10-01,0.307999
+2 autocorrelación de cargas a 3 días,global,prueba,2026-10-01,0.240484
+"1 memoria de un día, cargas (hub)",NORTHEAST,prueba,2026-10-01,0.591788
+"1 memoria de un día, cargas (hub)",SOUTHEAST,prueba,2026-10-01,0.60561
+"1 memoria de un día, cargas (hub)",MIDWEST,prueba,2026-10-01,0.517272
+"1 memoria de un día, cargas (hub)",SOUTHWEST,prueba,2026-10-01,0.555667
+"1 memoria de un día, cargas (hub)",WEST,prueba,2026-10-01,0.744002
+"4 memoria de un día, LTR (hub)",global,prueba,2026-10-01,0.203166
+"3 memoria de un día, tarifa (hub)",global,prueba,2026-10-01,0.494617
+"3 memoria de un día, tarifa (hub)",NORTHEAST,prueba,2026-10-01,0.532559
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,prueba,2026-10-01,0.420154
+"3 memoria de un día, tarifa (hub)",MIDWEST,prueba,2026-10-01,0.547569
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,prueba,2026-10-01,0.485749
+"3 memoria de un día, tarifa (hub)",WEST,prueba,2026-10-01,0.515753
+5 factor semanal de las cargas,lunes,prueba,2026-10-01,1.53423
+5 factor semanal de las cargas,domingo,prueba,2026-10-01,0.45349
+6 correlación media dentro de la región,cargas,prueba,2026-10-01,0.568647
+7 correlación según distancia (cargas),misma región < 250,prueba,2026-10-01,0.764232
+7 correlación según distancia (cargas),misma región 250-500,prueba,2026-10-01,0.575854
+7 correlación según distancia (cargas),otra región 250-500,prueba,2026-10-01,0.534103
+7 correlación según distancia (cargas),misma región 500-1.000,prueba,2026-10-01,0.522349
+7 correlación según distancia (cargas),otra región 500-1.000,prueba,2026-10-01,0.514884
+7 correlación según distancia (cargas),misma región 1.000-1.500,prueba,2026-10-01,0.455635
+7 correlación según distancia (cargas),otra región 1.000-1.500,prueba,2026-10-01,0.415854
+7 correlación según distancia (cargas),otra región 1.500-2.000,prueba,2026-10-01,0.352166
+7 correlación según distancia (cargas),otra región > 2.000,prueba,2026-10-01,0.417979
+6 correlación media dentro de la región,tarifa,prueba,2026-10-01,0.292041
+7 correlación según distancia (tarifa),misma región < 250,prueba,2026-10-01,0.582224
+7 correlación según distancia (tarifa),misma región 250-500,prueba,2026-10-01,0.321685
+7 correlación según distancia (tarifa),otra región 250-500,prueba,2026-10-01,0.266098
+7 correlación según distancia (tarifa),misma región 500-1.000,prueba,2026-10-01,0.234829
+7 correlación según distancia (tarifa),otra región 500-1.000,prueba,2026-10-01,0.212009
+7 correlación según distancia (tarifa),misma región 1.000-1.500,prueba,2026-10-01,-0.025274
+7 correlación según distancia (tarifa),otra región 1.000-1.500,prueba,2026-10-01,0.131067
+7 correlación según distancia (tarifa),otra región 1.500-2.000,prueba,2026-10-01,0.0291227
+7 correlación según distancia (tarifa),otra región > 2.000,prueba,2026-10-01,-0.0206367
+12 correlación del log de cargas medias por hub con el real,hubs,prueba,2026-10-01,0.972007
+11 pendiente por 30 días (%),volumen,prueba,2026-10-01,-12.23
+11 pendiente por 30 días (%),tarifa,prueba,2026-10-01,-3.66956
+8 elasticidad de la tarifa a la distancia,entre lanes,prueba,2026-10-01,-0.205127
+9 desbalance: Spearman con el entrenamiento real,hubs,prueba,2026-10-01,0.806246
+10 ida y vuelta: cociente mediano,pareja-días,prueba,2026-10-01,1.44682
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,prueba,2026-10-01,92.9637
+"L memoria de un día por lane, cargas",todas las lanes,prueba,2026-10-01,0.366027
+"L memoria de un día por lane, cargas",solo el componente propio,prueba,2026-10-01,0.29455
+"L memoria de un día por lane, cargas",pequeñas,prueba,2026-10-01,0.28544
+"L memoria de un día por lane, cargas",medianas,prueba,2026-10-01,0.335011
+"L memoria de un día por lane, cargas",grandes,prueba,2026-10-01,0.422499
+"L memoria de un día por lane, cargas",Northeast,prueba,2026-10-01,0.379169
+"L memoria de un día por lane, cargas",Midwest,prueba,2026-10-01,0.36914
+"L memoria de un día por lane, cargas",Southeast,prueba,2026-10-01,0.330703
+"L memoria de un día por lane, cargas",Southwest,prueba,2026-10-01,0.29963
+"L memoria de un día por lane, cargas",West,prueba,2026-10-01,0.481084
+"L reparto de la varianza de la lane, cargas",todo el país,prueba,2026-10-01,5.38973
+"L reparto de la varianza de la lane, cargas",hub de origen,prueba,2026-10-01,16.6417
+"L reparto de la varianza de la lane, cargas",hub de destino,prueba,2026-10-01,7.05347
+"L reparto de la varianza de la lane, cargas",propia de la lane,prueba,2026-10-01,70.9151
+"L desviación del residuo de la lane, cargas",pequeñas,prueba,2026-10-01,0.77627
+"L desviación del residuo de la lane, cargas",medianas,prueba,2026-10-01,0.824323
+"L desviación del residuo de la lane, cargas",grandes,prueba,2026-10-01,0.703944
+"L memoria de un día por lane, tarifa",todas las lanes,prueba,2026-10-01,0.381052
+"L memoria de un día por lane, tarifa",solo el componente propio,prueba,2026-10-01,0.350183
+"L memoria de un día por lane, tarifa",pequeñas,prueba,2026-10-01,0.386292
+"L memoria de un día por lane, tarifa",medianas,prueba,2026-10-01,0.402476
+"L memoria de un día por lane, tarifa",grandes,prueba,2026-10-01,0.362252
+"L memoria de un día por lane, tarifa",Northeast,prueba,2026-10-01,0.40448
+"L memoria de un día por lane, tarifa",Midwest,prueba,2026-10-01,0.373198
+"L memoria de un día por lane, tarifa",Southeast,prueba,2026-10-01,0.351602
+"L memoria de un día por lane, tarifa",Southwest,prueba,2026-10-01,0.405517
+"L memoria de un día por lane, tarifa",West,prueba,2026-10-01,0.439555
+"L reparto de la varianza de la lane, tarifa",todo el país,prueba,2026-10-01,0.715641
+"L reparto de la varianza de la lane, tarifa",hub de origen,prueba,2026-10-01,19.3022
+"L reparto de la varianza de la lane, tarifa",hub de destino,prueba,2026-10-01,18.5705
+"L reparto de la varianza de la lane, tarifa",propia de la lane,prueba,2026-10-01,61.4116
+"L desviación del residuo de la lane, tarifa",pequeñas,prueba,2026-10-01,0.171475
+"L desviación del residuo de la lane, tarifa",medianas,prueba,2026-10-01,0.17085
+"L desviación del residuo de la lane, tarifa",grandes,prueba,2026-10-01,0.166235
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,prueba,2026-10-01,75.2564
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,prueba,2026-10-01,28.9483
+L presencia: con cargas hoy si tuvo ayer (%),medianas,prueba,2026-10-01,91.4455
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,prueba,2026-10-01,47.3837
+L presencia: con cargas hoy si tuvo ayer (%),grandes,prueba,2026-10-01,98.9872
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,prueba,2026-10-01,63.7225
+L presencia: con cargas hoy si tuvo ayer (%),todas,prueba,2026-10-01,90.8935
+L presencia: con cargas hoy si no tuvo ayer (%),todas,prueba,2026-10-01,34.293
+L presencia: % de lanes con cargas por día de la semana,lunes,prueba,2026-10-01,85.5415
+L presencia: % de lanes con cargas por día de la semana,martes,prueba,2026-10-01,83.9987
+L presencia: % de lanes con cargas por día de la semana,miércoles,prueba,2026-10-01,83.5211
+L presencia: % de lanes con cargas por día de la semana,jueves,prueba,2026-10-01,84.6375
+L presencia: % de lanes con cargas por día de la semana,viernes,prueba,2026-10-01,82.1018
+L presencia: % de lanes con cargas por día de la semana,sábado,prueba,2026-10-01,65.997
+L presencia: % de lanes con cargas por día de la semana,domingo,prueba,2026-10-01,66.5488
+S1 mediana del cociente respecto a q2 (%),mínimo,prueba,2026-10-01,-33.4948
+S1 mediana del cociente respecto a q2 (%),q1,prueba,2026-10-01,-9.86842
+S1 mediana del cociente respecto a q2 (%),q3,prueba,2026-10-01,8.19561
+S1 mediana del cociente respecto a q2 (%),p90,prueba,2026-10-01,17.4763
+S1 mediana del cociente respecto a q2 (%),máximo,prueba,2026-10-01,36.2414
+S1 mediana del cociente respecto a q2 (%),media,prueba,2026-10-01,-0.542003
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",prueba,2026-10-01,-26.5327
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",prueba,2026-10-01,28.3864
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",prueba,2026-10-01,-37.3045
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",prueba,2026-10-01,45.8933
+S3 correlación con el residuo de q2,mínimo,prueba,2026-10-01,-0.455354
+S3 correlación con el residuo de q2,q1,prueba,2026-10-01,-0.231918
+S3 correlación con el residuo de q2,q3,prueba,2026-10-01,-0.425607
+S3 correlación con el residuo de q2,p90,prueba,2026-10-01,-0.469483
+S3 correlación con el residuo de q2,máximo,prueba,2026-10-01,-0.37584
+S3 correlación con el residuo de q2,media,prueba,2026-10-01,-0.599426
+S5 desviación de la dispersión log(q3/q1),lane-días,prueba,2026-10-01,0.093319
+S4 memoria de un día de la forma,log(q3/q1),prueba,2026-10-01,0.302062
+S4 memoria de un día de la forma,mínimo,prueba,2026-10-01,0.37259
+S4 memoria de un día de la forma,máximo,prueba,2026-10-01,0.268592
+"1 memoria de un día, cargas (hub)",global,entrenamiento_1,2026-06-15,0.536383
+2 autocorrelación de cargas a 2 días,global,entrenamiento_1,2026-06-15,0.0694436
+2 autocorrelación de cargas a 3 días,global,entrenamiento_1,2026-06-15,-0.169771
+"1 memoria de un día, cargas (hub)",NORTHEAST,entrenamiento_1,2026-06-15,0.5364
+"1 memoria de un día, cargas (hub)",SOUTHEAST,entrenamiento_1,2026-06-15,0.624161
+"1 memoria de un día, cargas (hub)",MIDWEST,entrenamiento_1,2026-06-15,0.472141
+"1 memoria de un día, cargas (hub)",SOUTHWEST,entrenamiento_1,2026-06-15,0.56311
+"1 memoria de un día, cargas (hub)",WEST,entrenamiento_1,2026-06-15,0.486412
+"4 memoria de un día, LTR (hub)",global,entrenamiento_1,2026-06-15,0.115478
+"3 memoria de un día, tarifa (hub)",global,entrenamiento_1,2026-06-15,0.515405
+"3 memoria de un día, tarifa (hub)",NORTHEAST,entrenamiento_1,2026-06-15,0.564841
+"3 memoria de un día, tarifa (hub)",SOUTHEAST,entrenamiento_1,2026-06-15,0.589761
+"3 memoria de un día, tarifa (hub)",MIDWEST,entrenamiento_1,2026-06-15,0.561239
+"3 memoria de un día, tarifa (hub)",SOUTHWEST,entrenamiento_1,2026-06-15,0.525558
+"3 memoria de un día, tarifa (hub)",WEST,entrenamiento_1,2026-06-15,0.304072
+5 factor semanal de las cargas,lunes,entrenamiento_1,2026-06-15,1.37659
+5 factor semanal de las cargas,domingo,entrenamiento_1,2026-06-15,0.553321
+6 correlación media dentro de la región,cargas,entrenamiento_1,2026-06-15,0.512522
+7 correlación según distancia (cargas),misma región < 250,entrenamiento_1,2026-06-15,0.764652
+7 correlación según distancia (cargas),misma región 250-500,entrenamiento_1,2026-06-15,0.562845
+7 correlación según distancia (cargas),otra región 250-500,entrenamiento_1,2026-06-15,0.610767
+7 correlación según distancia (cargas),misma región 500-1.000,entrenamiento_1,2026-06-15,0.42069
+7 correlación según distancia (cargas),otra región 500-1.000,entrenamiento_1,2026-06-15,0.46947
+7 correlación según distancia (cargas),misma región 1.000-1.500,entrenamiento_1,2026-06-15,0.388852
+7 correlación según distancia (cargas),otra región 1.000-1.500,entrenamiento_1,2026-06-15,0.336849
+7 correlación según distancia (cargas),otra región 1.500-2.000,entrenamiento_1,2026-06-15,0.252861
+7 correlación según distancia (cargas),otra región > 2.000,entrenamiento_1,2026-06-15,0.209877
+6 correlación media dentro de la región,tarifa,entrenamiento_1,2026-06-15,0.300179
+7 correlación según distancia (tarifa),misma región < 250,entrenamiento_1,2026-06-15,0.563094
+7 correlación según distancia (tarifa),misma región 250-500,entrenamiento_1,2026-06-15,0.351045
+7 correlación según distancia (tarifa),otra región 250-500,entrenamiento_1,2026-06-15,0.375031
+7 correlación según distancia (tarifa),misma región 500-1.000,entrenamiento_1,2026-06-15,0.212366
+7 correlación según distancia (tarifa),otra región 500-1.000,entrenamiento_1,2026-06-15,0.30767
+7 correlación según distancia (tarifa),misma región 1.000-1.500,entrenamiento_1,2026-06-15,0.129754
+7 correlación según distancia (tarifa),otra región 1.000-1.500,entrenamiento_1,2026-06-15,0.21508
+7 correlación según distancia (tarifa),otra región 1.500-2.000,entrenamiento_1,2026-06-15,0.171299
+7 correlación según distancia (tarifa),otra región > 2.000,entrenamiento_1,2026-06-15,0.14328
+12 correlación del log de cargas medias por hub con el real,hubs,entrenamiento_1,2026-06-15,0.987304
+11 pendiente por 30 días (%),volumen,entrenamiento_1,2026-06-15,31.5807
+11 pendiente por 30 días (%),tarifa,entrenamiento_1,2026-06-15,11.9239
+8 elasticidad de la tarifa a la distancia,entre lanes,entrenamiento_1,2026-06-15,-0.266414
+9 desbalance: Spearman con el entrenamiento real,hubs,entrenamiento_1,2026-06-15,0.905437
+10 ida y vuelta: cociente mediano,pareja-días,entrenamiento_1,2026-06-15,1.29456
+10 ida y vuelta: % de la varianza que explica la pareja,pareja-días,entrenamiento_1,2026-06-15,86.7353
+"L memoria de un día por lane, cargas",todas las lanes,entrenamiento_1,2026-06-15,0.353524
+"L memoria de un día por lane, cargas",solo el componente propio,entrenamiento_1,2026-06-15,0.284266
+"L memoria de un día por lane, cargas",pequeñas,entrenamiento_1,2026-06-15,0.231127
+"L memoria de un día por lane, cargas",medianas,entrenamiento_1,2026-06-15,0.32372
+"L memoria de un día por lane, cargas",grandes,entrenamiento_1,2026-06-15,0.431089
+"L memoria de un día por lane, cargas",Northeast,entrenamiento_1,2026-06-15,0.375571
+"L memoria de un día por lane, cargas",Midwest,entrenamiento_1,2026-06-15,0.34364
+"L memoria de un día por lane, cargas",Southeast,entrenamiento_1,2026-06-15,0.380677
+"L memoria de un día por lane, cargas",Southwest,entrenamiento_1,2026-06-15,0.32945
+"L memoria de un día por lane, cargas",West,entrenamiento_1,2026-06-15,0.314253
+"L reparto de la varianza de la lane, cargas",todo el país,entrenamiento_1,2026-06-15,5.56228
+"L reparto de la varianza de la lane, cargas",hub de origen,entrenamiento_1,2026-06-15,13.6827
+"L reparto de la varianza de la lane, cargas",hub de destino,entrenamiento_1,2026-06-15,5.65345
+"L reparto de la varianza de la lane, cargas",propia de la lane,entrenamiento_1,2026-06-15,75.1016
+"L desviación del residuo de la lane, cargas",pequeñas,entrenamiento_1,2026-06-15,0.767436
+"L desviación del residuo de la lane, cargas",medianas,entrenamiento_1,2026-06-15,0.805682
+"L desviación del residuo de la lane, cargas",grandes,entrenamiento_1,2026-06-15,0.61647
+"L memoria de un día por lane, tarifa",todas las lanes,entrenamiento_1,2026-06-15,0.454917
+"L memoria de un día por lane, tarifa",solo el componente propio,entrenamiento_1,2026-06-15,0.423087
+"L memoria de un día por lane, tarifa",pequeñas,entrenamiento_1,2026-06-15,0.417852
+"L memoria de un día por lane, tarifa",medianas,entrenamiento_1,2026-06-15,0.459028
+"L memoria de un día por lane, tarifa",grandes,entrenamiento_1,2026-06-15,0.467051
+"L memoria de un día por lane, tarifa",Northeast,entrenamiento_1,2026-06-15,0.476041
+"L memoria de un día por lane, tarifa",Midwest,entrenamiento_1,2026-06-15,0.450851
+"L memoria de un día por lane, tarifa",Southeast,entrenamiento_1,2026-06-15,0.454849
+"L memoria de un día por lane, tarifa",Southwest,entrenamiento_1,2026-06-15,0.456822
+"L memoria de un día por lane, tarifa",West,entrenamiento_1,2026-06-15,0.450031
+"L reparto de la varianza de la lane, tarifa",todo el país,entrenamiento_1,2026-06-15,1.35088
+"L reparto de la varianza de la lane, tarifa",hub de origen,entrenamiento_1,2026-06-15,12.2481
+"L reparto de la varianza de la lane, tarifa",hub de destino,entrenamiento_1,2026-06-15,5.19378
+"L reparto de la varianza de la lane, tarifa",propia de la lane,entrenamiento_1,2026-06-15,81.2073
+"L desviación del residuo de la lane, tarifa",pequeñas,entrenamiento_1,2026-06-15,0.122841
+"L desviación del residuo de la lane, tarifa",medianas,entrenamiento_1,2026-06-15,0.127133
+"L desviación del residuo de la lane, tarifa",grandes,entrenamiento_1,2026-06-15,0.114991
+L presencia: con cargas hoy si tuvo ayer (%),pequeñas,entrenamiento_1,2026-06-15,76.4026
+L presencia: con cargas hoy si no tuvo ayer (%),pequeñas,entrenamiento_1,2026-06-15,35.2189
+L presencia: con cargas hoy si tuvo ayer (%),medianas,entrenamiento_1,2026-06-15,94.3681
+L presencia: con cargas hoy si no tuvo ayer (%),medianas,entrenamiento_1,2026-06-15,56.6141
+L presencia: con cargas hoy si tuvo ayer (%),grandes,entrenamiento_1,2026-06-15,99.6734
+L presencia: con cargas hoy si no tuvo ayer (%),grandes,entrenamiento_1,2026-06-15,76.8766
+L presencia: con cargas hoy si tuvo ayer (%),todas,entrenamiento_1,2026-06-15,92.2154
+L presencia: con cargas hoy si no tuvo ayer (%),todas,entrenamiento_1,2026-06-15,39.4908
+L presencia: % de lanes con cargas por día de la semana,lunes,entrenamiento_1,2026-06-15,87.968
+L presencia: % de lanes con cargas por día de la semana,martes,entrenamiento_1,2026-06-15,87.2953
+L presencia: % de lanes con cargas por día de la semana,miércoles,entrenamiento_1,2026-06-15,86.9752
+L presencia: % de lanes con cargas por día de la semana,jueves,entrenamiento_1,2026-06-15,86.6557
+L presencia: % de lanes con cargas por día de la semana,viernes,entrenamiento_1,2026-06-15,83.48
+L presencia: % de lanes con cargas por día de la semana,sábado,entrenamiento_1,2026-06-15,75.1153
+L presencia: % de lanes con cargas por día de la semana,domingo,entrenamiento_1,2026-06-15,74.2508
+S1 mediana del cociente respecto a q2 (%),mínimo,entrenamiento_1,2026-06-15,-28.8765
+S1 mediana del cociente respecto a q2 (%),q1,entrenamiento_1,2026-06-15,-8.78963
+S1 mediana del cociente respecto a q2 (%),q3,entrenamiento_1,2026-06-15,7.3813
+S1 mediana del cociente respecto a q2 (%),p90,entrenamiento_1,2026-06-15,15.9352
+S1 mediana del cociente respecto a q2 (%),máximo,entrenamiento_1,2026-06-15,31.7601
+S1 mediana del cociente respecto a q2 (%),media,entrenamiento_1,2026-06-15,-0.741808
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, pequeñas",entrenamiento_1,2026-06-15,-24.4855
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, pequeñas",entrenamiento_1,2026-06-15,26.7482
+S2 mínimo y máximo según el tamaño de la lane (%),"mínimo, grandes",entrenamiento_1,2026-06-15,-33.9986
+S2 mínimo y máximo según el tamaño de la lane (%),"máximo, grandes",entrenamiento_1,2026-06-15,38.1851
+S3 correlación con el residuo de q2,mínimo,entrenamiento_1,2026-06-15,-0.398834
+S3 correlación con el residuo de q2,q1,entrenamiento_1,2026-06-15,-0.211584
+S3 correlación con el residuo de q2,q3,entrenamiento_1,2026-06-15,-0.247072
+S3 correlación con el residuo de q2,p90,entrenamiento_1,2026-06-15,-0.289123
+S3 correlación con el residuo de q2,máximo,entrenamiento_1,2026-06-15,-0.228496
+S3 correlación con el residuo de q2,media,entrenamiento_1,2026-06-15,-0.425928
+S5 desviación de la dispersión log(q3/q1),lane-días,entrenamiento_1,2026-06-15,0.0913688
+S4 memoria de un día de la forma,log(q3/q1),entrenamiento_1,2026-06-15,0.433892
+S4 memoria de un día de la forma,mínimo,entrenamiento_1,2026-06-15,0.525305
+S4 memoria de un día de la forma,máximo,entrenamiento_1,2026-06-15,0.396323

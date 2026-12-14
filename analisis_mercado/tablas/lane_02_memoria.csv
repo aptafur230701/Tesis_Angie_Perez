@@ -1,0 +1,85 @@
+variable,eje,grupo,periodo,acf,ic_inf,ic_sup
+Cargas,referencia,hubs (secciones 4 a 8),entrenamiento,0.6621,0.6073,0.7282
+Cargas,referencia,hubs (secciones 4 a 8),validacion,0.4546,0.2406,0.5941
+Cargas,referencia,hubs (secciones 4 a 8),prueba,0.5958,0.54,0.6421
+Cargas,todas,todas las lanes,entrenamiento,0.4748,0.4463,0.5091
+Cargas,todas,todas las lanes,validacion,0.352,0.3139,0.3726
+Cargas,todas,todas las lanes,prueba,0.3631,0.3359,0.388
+Cargas,todas,solo el componente propio,entrenamiento,0.4013,0.3912,0.4115
+Cargas,todas,solo el componente propio,validacion,0.333,0.3171,0.3611
+Cargas,todas,solo el componente propio,prueba,0.2928,0.2694,0.3122
+Cargas,tamaño,pequeñas,entrenamiento,0.3584,0.3385,0.3731
+Cargas,tamaño,pequeñas,validacion,0.2731,0.2599,0.2876
+Cargas,tamaño,pequeñas,prueba,0.2867,0.2604,0.3056
+Cargas,tamaño,medianas,entrenamiento,0.4367,0.4225,0.4516
+Cargas,tamaño,medianas,validacion,0.3241,0.3044,0.3389
+Cargas,tamaño,medianas,prueba,0.3311,0.3111,0.352
+Cargas,tamaño,grandes,entrenamiento,0.5537,0.5133,0.6007
+Cargas,tamaño,grandes,validacion,0.4046,0.3391,0.439
+Cargas,tamaño,grandes,prueba,0.4188,0.3756,0.4586
+Cargas,distancia,cortas,entrenamiento,0.521,0.4807,0.5711
+Cargas,distancia,cortas,validacion,0.3809,0.3079,0.4158
+Cargas,distancia,cortas,prueba,0.3894,0.3517,0.4292
+Cargas,distancia,medias,entrenamiento,0.4681,0.4376,0.4979
+Cargas,distancia,medias,validacion,0.3291,0.2959,0.3467
+Cargas,distancia,medias,prueba,0.3319,0.3036,0.3563
+Cargas,distancia,largas,entrenamiento,0.4175,0.4016,0.4318
+Cargas,distancia,largas,validacion,0.3376,0.3182,0.3667
+Cargas,distancia,largas,prueba,0.3628,0.3303,0.3847
+Cargas,región de origen,Northeast,entrenamiento,0.493,0.4598,0.5436
+Cargas,región de origen,Northeast,validacion,0.3754,0.325,0.4115
+Cargas,región de origen,Northeast,prueba,0.3734,0.328,0.4271
+Cargas,región de origen,Midwest,entrenamiento,0.4844,0.4485,0.5333
+Cargas,región de origen,Midwest,validacion,0.3604,0.3163,0.393
+Cargas,región de origen,Midwest,prueba,0.3674,0.322,0.4019
+Cargas,región de origen,Southeast,entrenamiento,0.4694,0.4302,0.5036
+Cargas,región de origen,Southeast,validacion,0.3285,0.2917,0.3472
+Cargas,región de origen,Southeast,prueba,0.3259,0.2934,0.3547
+Cargas,región de origen,Southwest,entrenamiento,0.481,0.4521,0.5051
+Cargas,región de origen,Southwest,validacion,0.3292,0.2815,0.3472
+Cargas,región de origen,Southwest,prueba,0.301,0.2668,0.3457
+Cargas,región de origen,West,entrenamiento,0.4463,0.4261,0.4696
+Cargas,región de origen,West,validacion,0.3838,0.3405,0.3981
+Cargas,región de origen,West,prueba,0.4776,0.4141,0.5278
+Tarifa,referencia,hubs (secciones 4 a 8),entrenamiento,0.7067,0.6569,0.7561
+Tarifa,referencia,hubs (secciones 4 a 8),validacion,0.4845,0.3913,0.5192
+Tarifa,referencia,hubs (secciones 4 a 8),prueba,0.49,0.4447,0.5429
+Tarifa,todas,todas las lanes,entrenamiento,0.6524,0.612,0.6841
+Tarifa,todas,todas las lanes,validacion,0.4207,0.3552,0.4488
+Tarifa,todas,todas las lanes,prueba,0.3853,0.3405,0.409
+Tarifa,todas,solo el componente propio,entrenamiento,0.5749,0.5426,0.6004
+Tarifa,todas,solo el componente propio,validacion,0.3743,0.3238,0.4003
+Tarifa,todas,solo el componente propio,prueba,0.3524,0.3142,0.3791
+Tarifa,tamaño,pequeñas,entrenamiento,0.5989,0.5557,0.6385
+Tarifa,tamaño,pequeñas,validacion,0.4226,0.3623,0.4535
+Tarifa,tamaño,pequeñas,prueba,0.3919,0.3331,0.4162
+Tarifa,tamaño,medianas,entrenamiento,0.6459,0.6018,0.6791
+Tarifa,tamaño,medianas,validacion,0.4478,0.3774,0.4757
+Tarifa,tamaño,medianas,prueba,0.4077,0.3497,0.4316
+Tarifa,tamaño,grandes,entrenamiento,0.6789,0.6422,0.7074
+Tarifa,tamaño,grandes,validacion,0.3987,0.3309,0.4263
+Tarifa,tamaño,grandes,prueba,0.3652,0.3302,0.3923
+Tarifa,distancia,cortas,entrenamiento,0.6376,0.5981,0.6681
+Tarifa,distancia,cortas,validacion,0.4207,0.3475,0.4461
+Tarifa,distancia,cortas,prueba,0.3792,0.3396,0.4022
+Tarifa,distancia,medias,entrenamiento,0.6729,0.6296,0.7049
+Tarifa,distancia,medias,validacion,0.4156,0.3529,0.4435
+Tarifa,distancia,medias,prueba,0.3756,0.3263,0.4055
+Tarifa,distancia,largas,entrenamiento,0.6495,0.6086,0.6836
+Tarifa,distancia,largas,validacion,0.4267,0.363,0.4626
+Tarifa,distancia,largas,prueba,0.405,0.3492,0.4293
+Tarifa,región de origen,Northeast,entrenamiento,0.6524,0.6002,0.6951
+Tarifa,región de origen,Northeast,validacion,0.3911,0.3237,0.4354
+Tarifa,región de origen,Northeast,prueba,0.4063,0.3441,0.448
+Tarifa,región de origen,Midwest,entrenamiento,0.6374,0.6024,0.6617
+Tarifa,región de origen,Midwest,validacion,0.4003,0.3377,0.4227
+Tarifa,región de origen,Midwest,prueba,0.3791,0.33,0.4095
+Tarifa,región de origen,Southeast,entrenamiento,0.6708,0.6192,0.7085
+Tarifa,región de origen,Southeast,validacion,0.4124,0.3556,0.4335
+Tarifa,región de origen,Southeast,prueba,0.3495,0.3008,0.3764
+Tarifa,región de origen,Southwest,entrenamiento,0.6196,0.5538,0.6828
+Tarifa,región de origen,Southwest,validacion,0.4767,0.3718,0.5159
+Tarifa,región de origen,Southwest,prueba,0.4108,0.3796,0.4234
+Tarifa,región de origen,West,entrenamiento,0.6681,0.6215,0.7136
+Tarifa,región de origen,West,validacion,0.4787,0.3902,0.5252
+Tarifa,región de origen,West,prueba,0.4548,0.3889,0.4841

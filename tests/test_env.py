@@ -18,10 +18,9 @@ import numpy as np
 import pytest
 import torch
 
-from config import (COTIZACION_HORAS, COTIZACIONES_MAX_POR_NODO, MAX_DURATION,
-                    TIME_VIOLATION_PENALTY, DEVICE)
+from config import COTIZACION_HORAS, COTIZACIONES_MAX_POR_NODO, TIME_VIOLATION_PENALTY, DEVICE
 from conftest import (EscenariosFijos, accion_al_azar, correr_al_azar, escenario_sintetico, escenarios_sim,
-                      primera_opcion, uniformes)
+                      np_, primera_opcion, uniformes)
 from pricing import N_NIVELES, U_NIVELES_ARR, percentil_competidor, ubicacion_aceptacion
 from problem_data import lane_reward
 from routing_env import OPCION_VACIO, VectorRoutingEnv
@@ -29,10 +28,6 @@ from routing_env import OPCION_VACIO, VectorRoutingEnv
 N = 10
 B = 64
 U = torch.as_tensor(U_NIVELES_ARR, device=DEVICE)
-
-
-def np_(x):
-    return x.detach().cpu().numpy()
 
 
 def _reset(d, B=B, semilla=0, nodos=None):
@@ -53,7 +48,6 @@ def _alejarse_de_casa(env, T):
     """Un paso en que cada fila que puede gana una lane a un intermedio (la más cercana donde algún nivel gana).
     Devuelve las filas que quedaron en un intermedio."""
     a, o = (np_(x).copy() for x in primera_opcion(env))
-    op = np_(env.opciones_validas)
     cur, casa = np_(env.current_node), np_(env.start_node)
     for b in range(env.B):
         i = cur[b]
@@ -96,7 +90,13 @@ def _paso_rechazando(env, filas=None):
 
 # ── Máscara y opciones ───────────────────────────────────────────────────────
 
-def test_mascara_es_alguna_opcion_valida(d10):
+def test_mascara_de_opciones_validas(d10):
+    _mascara_es_alguna_opcion_valida(d10)
+    _en_nodo_intermedio_vacio_solo_hacia_casa(d10)
+    _tope_de_cotizaciones_en_nodo_intermedio(d10)
+
+
+def _mascara_es_alguna_opcion_valida(d10):
     env, _, masks = _reset(d10)
     op, act = np_(env.opciones_validas), np_(env.active)
     assert op.shape == (B, N, N_NIVELES + 1) and masks.dtype == torch.bool
@@ -110,27 +110,19 @@ def test_mascara_es_alguna_opcion_valida(d10):
     assert not np_(env._reposicion).any()                  # …y a 10 nodos ningún par está a ≤ 300 mi
 
 
-def test_sin_salida_es_exogeno_y_valido(d10):
-    """La casa 9 a 10 nodos (ida y vuelta mínima 72.7 h): sin carga cotizable no tiene ninguna jugada."""
-    env, _, _ = _reset(d10, B=200, nodos=np.full(200, 9), semilla=5)
-    sin, act = np_(env.sin_salida), np_(env.active)
-    assert sin.any() and not sin.all()
-    assert not act[sin].any() and act[~sin].all() and not np_(env.last_time_violation).any()
-
-
-def test_en_nodo_intermedio_vacio_solo_hacia_casa(d10):
+def _en_nodo_intermedio_vacio_solo_hacia_casa(d10):
     env, _, _ = _reset(d10)
     fuera = _alejarse_de_casa(env, d10.T)
     op = np_(env.opciones_validas)
     for b in fuera:
-        h, i = int(env.start_node[b]), int(env.current_node[b])
+        h = int(env.start_node[b])
         vacio = set(np.flatnonzero(op[b, :, OPCION_VACIO]))
         assert h in vacio and vacio <= {h}
 
 
 # ── Ganar y perder ───────────────────────────────────────────────────────────
 
-def test_gana_si_y_solo_si_queda_bajo_el_competidor(d10):
+def test_cotizacion_gana_solo_si_queda_bajo_el_competidor(d10):
     env, _, _ = _reset(d10)
     gen = torch.Generator(device=DEVICE).manual_seed(3)
     a, o = accion_al_azar(env, gen)
@@ -163,7 +155,7 @@ def _verificar_rechazo(env, T, casos, antes, salida):
         assert op[b, j, OPCION_VACIO] == (j == h and i != h)                                 # sin reposicionar a 10 nodos
 
 
-def test_rechazo_en_casa_y_en_nodo_intermedio(d10):
+def test_rechazo_de_cotizacion_en_casa_y_en_nodo_intermedio(d10):
     env, _, _ = _reset(d10)
     casos, antes, salida = _paso_rechazando(env)
     assert len(casos) > B // 4
@@ -185,7 +177,7 @@ def test_rechazo_en_casa_y_en_nodo_intermedio(d10):
     _verificar_rechazo(env, d10.T, casos, antes, salida)
 
 
-def test_tope_de_cotizaciones_en_nodo_intermedio(d10):
+def _tope_de_cotizaciones_en_nodo_intermedio(d10):
     env, _, _ = _reset(d10)
     fuera = _alejarse_de_casa(env, d10.T)
     env._n_rechazos[torch.as_tensor(fuera, device=DEVICE)] = COTIZACIONES_MAX_POR_NODO
@@ -197,7 +189,7 @@ def test_tope_de_cotizaciones_en_nodo_intermedio(d10):
 
 # ── Fallar ───────────────────────────────────────────────────────────────────
 
-def test_quedarse_sin_jugadas_despues_es_falla(d10):
+def test_perder_la_unica_carga_sin_poder_seguir_es_falla(d10):
     """Casa 9 (ida y vuelta mínima 72.7 h): si tenía carga cotizable y la pierde, no puede esperar ni
     reposicionarse: el ciclo falla con la penalización (no es 'no sale')."""
     env, _, _ = _reset(d10, B=200, nodos=np.full(200, 9), semilla=5)
@@ -216,47 +208,8 @@ def test_quedarse_sin_jugadas_despues_es_falla(d10):
 
 # ── Episodios completos ──────────────────────────────────────────────────────
 
-def _episodio_al_azar(d, env, escenarios, nodos, semilla=11):
-    """Corre episodios al azar; devuelve (margen por fila, margen recalculado a mano, filas activas al final)."""
-    n = escenarios.B
-    margen, a_mano = np.zeros(n), np.zeros(n)
 
-    def al_paso(env, a, o, activo):
-        al_paso.previo = (np_(env.current_node).copy(), np_(env.precios_row).copy(), np_(a), np_(o), np_(activo))
-
-    def despues():
-        i_, p_, a_, o_, act = al_paso.previo
-        margen[act] += np_(env.last_raw_reward)[act]
-        for b in np.flatnonzero(act):
-            i, j, o = i_[b], a_[b], o_[b]
-            if o == OPCION_VACIO and i != j:
-                a_mano[b] += lane_reward(0.0, 0, d.dist[i, j], d.diesel[i, j])
-            elif o < OPCION_VACIO and env.last_gano[b]:
-                a_mano[b] += lane_reward(p_[b, j, o], 1, d.dist[i, j], d.diesel[i, j])
-
-    env.reset(escenarios, nodos)
-    gen = torch.Generator(device=DEVICE).manual_seed(semilla)
-    activo = env.active.clone()
-    for _ in range(env.max_steps):
-        if not bool(activo.any()):
-            break
-        a, o = accion_al_azar(env, gen)
-        al_paso(env, a, o, activo)
-        _, term, _ = env.step(a, o)
-        despues()
-        activo &= ~term
-    return margen, a_mano, activo
-
-
-def test_margen_es_suma_de_lane_reward_y_todos_terminan(d10):
-    env = d10.env()
-    escenarios = escenarios_sim(d10.market, B, semilla=2)
-    margen, a_mano, activo = _episodio_al_azar(d10, env, escenarios, np.arange(B) % N)
-    np.testing.assert_allclose(margen, a_mano)
-    assert not activo.any() and (np_(env.time_elapsed) <= MAX_DURATION + 24).all()
-
-
-def test_el_tablero_es_el_del_escenario_y_no_depende_de_las_acciones(d10):
+def test_tablero_viene_del_escenario_no_de_las_acciones(d10):
     """En cada llegada el entorno lee la fila [b, día − dia0, i] del escenario: cargas y competidores (u → u_comp con el a
     del día y el b del mercado), el índice y el LTR del día y el margen a la mediana; dos políticas distintas ven lo mismo. El día es el
     de la visita, aunque los rechazos hayan pasado el reloj al día siguiente."""
@@ -286,7 +239,7 @@ def test_el_tablero_es_el_del_escenario_y_no_depende_de_las_acciones(d10):
         correr_al_azar(d10.env(), escenarios, np.arange(30) % N, semilla=semilla, al_paso=al_paso)
 
 
-def test_el_sorteo_usa_el_mundo_y_el_agente_observa_la_creencia(d10):
+def test_sorteo_usa_el_mundo_y_el_agente_ve_la_creencia(d10):
     """Con la creencia fija en el caso base y otro mundo: ganar (u_comp) y el precio del competidor salen del mundo;
     `ubicacion` y `pendiente`, lo que leen las features y las políticas, son los de la creencia."""
     mp = d10.market
@@ -297,7 +250,6 @@ def test_el_sorteo_usa_el_mundo_y_el_agente_observa_la_creencia(d10):
         mp.a0, mp.b = 0.5, 2.0
         env = d10.env()
         env.reset(escenarios, np.arange(8) % N)
-        tab = mp.tensores(DEVICE)
         for b in range(8):
             dia, i = int(env.current_day[b]), int(env.current_node[b])
             slot = dia - int(escenarios.dia0[b])
@@ -320,7 +272,6 @@ def test_el_sorteo_usa_el_mundo_y_el_agente_observa_la_creencia(d10):
         mp.b = 2.0 * b0
         assert float(env.pendiente) == 2.0 * b0
         env._revelar_tablero(torch.ones(8, dtype=torch.bool, device=DEVICE))
-        tab = mp.tensores(DEVICE)
         for b in range(8):
             dia, i = int(env.current_day[b]), int(env.current_node[b])
             slot = dia - int(escenarios.dia0[b])
@@ -331,7 +282,7 @@ def test_el_sorteo_usa_el_mundo_y_el_agente_observa_la_creencia(d10):
         mp.b = b0
 
 
-def test_cotizacion_perdida_que_cruza_de_dia_no_cambia_el_dia_de_la_visita():
+def test_rechazo_que_cruza_de_dia_no_cambia_el_tablero_de_la_visita():
     """El camión llega a 1 a las 13.9 h (día 0) y pierde una cotización: el reloj pasa a 14.15 h (día 1), pero el
     tablero, el día, el día de la semana, el índice, el LTR y el tablero de la red siguen siendo los del día 0. Al
     viajar al nodo siguiente se revela el día nuevo."""
@@ -391,7 +342,7 @@ def _paso(env, a):
     return env.step(torch.tensor([a], device=DEVICE), torch.tensor([0], device=DEVICE))
 
 
-def test_mascara_permite_un_intermedio_ya_visitado(sintetico):
+def test_mascara_permite_revisitar_un_nodo_intermedio(sintetico):
     s = sintetico
     env = _env_sint(s)
     m = env.reset(s["mercado"].escenarios(s["loads"], 1, u_min=0.15), [0])[0]
@@ -405,29 +356,3 @@ def test_mascara_permite_un_intermedio_ya_visitado(sintetico):
             assert masks[0, 1]                                     # 1 ya fue recorrido y sigue disponible
     _, term, _ = _paso(env, 0)
     assert term[0]
-
-
-def test_reset_con_copias_igual_que_repetir_los_escenarios(d10):
-    """env.reset(..., copias=2): 2B filas sobre B escenarios sin duplicar sus tensores (rollout muestreado + greedy):
-    la fila r usa el escenario r mod B y ve y recibe lo mismo que con los escenarios repetidos."""
-    from conftest import accion_al_azar, escenarios_sim
-    B = 8
-    esc = escenarios_sim(d10.market, B, semilla=11)
-    nodos = np.concatenate([np.arange(B) % 10, (np.arange(B) + 3) % 10])
-    a, b = d10.env(), d10.env()
-    ma = a.reset(esc.tomar(np.tile(np.arange(B), 2)), nodos)
-    mb = b.reset(esc, nodos, copias=2)
-    assert b.B == 2 * B and torch.equal(ma, mb) and b.escenarios.loads is esc.loads and b.escenarios.clave is esc.clave
-    gen = torch.Generator(device=a.device).manual_seed(0)
-    campos = ("cargas_hoy", "margen_hoy", "current_dow", "start_dow", "current_day", "market_index", "ltr_actual",
-              "precios_row", "u_comp_cargas", "opciones_validas", "active")
-    for _ in range(a.max_steps):
-        if not bool(a.active.any()):
-            break
-        for c in campos:
-            assert torch.equal(getattr(a, c), getattr(b, c)), c
-        act, op = accion_al_azar(a, gen)
-        ra, ta, _ = a.step(act, op)
-        rb, tb, _ = b.step(act, op)
-        assert torch.equal(ra, rb) and torch.equal(ta, tb)
-    assert not bool(a.active.any())

@@ -1,0 +1,16 @@
+periodo,tramo de distancia (millas),tarifa q2 media ponderada por cargas ($/milla),mediana de q2 entre lane-días ($/milla),% de las cargas,lanes
+entrenamiento,< 250,5.387,4.909,12.12,1422
+entrenamiento,250 a 500,4.333,4.102,24.54,3992
+entrenamiento,500 a 1.000,3.653,3.46,36.98,11116
+entrenamiento,1.000 a 1.500,3.191,2.976,13.77,8743
+entrenamiento,> 1.500,2.697,2.643,12.59,10119
+validacion,< 250,5.141,4.84,12.37,1407
+validacion,250 a 500,4.372,4.168,24.53,3938
+validacion,500 a 1.000,3.875,3.601,36.11,10718
+validacion,1.000 a 1.500,3.54,3.171,13.27,8131
+validacion,> 1.500,2.958,2.866,13.72,9241
+prueba,< 250,5.159,4.993,11.34,1402
+prueba,250 a 500,4.397,4.251,22.75,3926
+prueba,500 a 1.000,3.919,3.67,36.62,10801
+prueba,1.000 a 1.500,3.563,3.217,14.65,8301
+prueba,> 1.500,2.95,2.94,14.64,9480

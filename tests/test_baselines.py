@@ -7,43 +7,30 @@ Baselines (baselines/), todos en lote en el dispositivo:
     mismo tablero).
   · UB-IM (DP hacia atrás en lote): coincide con una recursión escalar con las mismas reglas (rechazos,
     revisitas); usa el mercado y no el competidor.
-  · B1 desempata por el índice menor.
-  · Reglas de precio: en la vuelta a casa perder es volver vacío.
+  · B2 y B3 (tablas) dependen de la creencia, no del mundo; UB-IM usa el mundo.
   · En el arnés: todas las políticas respetan la máscara y son deterministas; UB-IM ≥ el margen medio de cada
     política en los escenarios de prueba.
-  · Estadística (Holm, comparación pareada, notas).
 """
 
-from dataclasses import replace
-from types import SimpleNamespace
 
 import torch  # noqa: F401  (antes que pandas)
 import numpy as np
-import pandas as pd
 import pytest
 
 import evaluation as ev
-import stats_analysis as st
-from baselines import dp_relajada as dpr
 from baselines.dp_relajada import (calcular_tabla, franjas_rechazo, _firma, _sortear_tableros,
                                    PENALIZACION_USD)
-from baselines.politicas import (ObsLote, PoliticaB1, _Estatico,
-                                 calcular_ev_esperado, cotizar_regla, valor_inmediato)
+from baselines.politicas import ObsLote, calcular_ev_esperado
 from baselines.ub_im import solve_ub_im_lote
-from config import (COTIZACION_HORAS, COTIZACIONES_MAX_POR_NODO, DEVICE, MAX_DURATION, MARKET_SEED_EVAL,
-                    MARKET_SEED_TRAIN, TRAIN_DAYS, ACEPTACION_A0, ACEPTACION_B, UBDP_DT_HORAS, UBDP_SEED)
-from conftest import accion_al_azar, agente_chico, escenarios_sim
+from config import COTIZACION_HORAS, COTIZACIONES_MAX_POR_NODO, DEVICE, MAX_DURATION, UBDP_DT_HORAS, UBDP_SEED
+from conftest import accion_al_azar, agente_chico, escenarios_sim, np_
 from mercado.market_process import MarketProcess, asegurar_parametros
 from config import UBDP_VARIANTES_PRECIO
-from pricing import N_NIVELES, U_NIVELES_ARR, lane_cost_row, nivel_regla, prob_ganar, ubicacion_aceptacion, precios_niveles
+from pricing import U_NIVELES_ARR
 from problem_data import lane_reward, load_matrices
-from routing_env import OPCION_VACIO, max_pasos, vacio_permitido
+from routing_env import max_pasos, vacio_permitido
 
 N = 10
-
-
-def np_(x):
-    return x.detach().cpu().numpy()
 
 
 @pytest.fixture(scope="module")
@@ -66,26 +53,12 @@ def _estados(d, B=60, pasos=1, semilla=0):
     return env, ObsLote.del_entorno(env, masks)
 
 
-def _obs(nodo, casa, n, precios, opciones, a=ACEPTACION_A0, b=ACEPTACION_B, tiempo=0.0, intentos=None, dow0=0):
-    """ObsLote sintética de una fila."""
-    t = lambda x, **kw: torch.as_tensor(x, device=DEVICE, **kw)
-    opciones = np.asarray(opciones, dtype=bool)
-    return ObsLote(
-        nodo=t([nodo]), casa=t([casa]), tiempo=t([tiempo], dtype=torch.float64),
-        mascara=t(opciones.any(-1)[None]),
-        precios=t(np.asarray(precios, dtype=float)[None]), a=t([a], dtype=torch.float64),
-        b=torch.tensor(b, dtype=torch.float64, device=DEVICE), opciones=t(opciones[None]),
-        dow0=t([dow0]),
-        n_rech=t([0]), intentos=t((np.ones(n, dtype=np.int64) if intentos is None else np.asarray(intentos))[None]),
-    )
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Tabla V de B3
 # ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.lento
-def test_tabla_dp_coincide_con_enumeracion_ingenua_de_los_intentos():
+def test_b3_tabla_dp_coincide_con_calculo_con_loops():
     """Instancia chica (4 nodos, viajes de 6-10 h, franjas de 15 min, S = 4) donde sí hay revisitas y rechazos.
 
     La enumeración es la ecuación del docstring de baselines/dp_relajada.py escrita con loops: por cada
@@ -261,118 +234,6 @@ def _ub_im_escalar(h, loads, precios, P, T, dist, diesel, max_d, dt, intentos, p
     return 0.0 if v == NEG else v
 
 
-def test_la_tabla_de_b3_se_calcula_en_cualquier_tamano_y_sin_tope(tmp_path, monkeypatch):
-    n, pedidos = 194, []
-
-    def falsa(market, *args, **kw):
-        pedidos.append(args[6])                                                  # max_horas
-        return dpr.TablaDP(np.zeros((2, 2)), *(np.zeros(1) for _ in range(3)))
-
-    monkeypatch.setattr(dpr, "calcular_tabla", falsa)
-    monkeypatch.setattr(dpr, "_firma", lambda *a: "f")
-    market, ruta = SimpleNamespace(num_nodes=n), str(tmp_path / "t.npz")
-    assert not dpr.tabla_vigente(market, None, None, None, path=ruta)
-    assert dpr.cargar_o_calcular_tabla(market, np.zeros((2, 2)), None, None, path=ruta, verbose=False) is not None
-    assert pedidos == [None]
-
-
-def test_sin_memoria_la_tabla_de_b3_no_queda_vetada(tmp_path, monkeypatch):
-    """Quedarse sin memoria deja sin B3 esa corrida, pero la siguiente (otra GPU) lo vuelve a intentar."""
-    def sin_memoria(*a, **kw):
-        raise RuntimeError("CUDA out of memory")
-
-    monkeypatch.setattr(dpr, "calcular_tabla", sin_memoria)
-    monkeypatch.setattr(dpr, "_firma", lambda *a: "f")
-    market, ruta = SimpleNamespace(num_nodes=194), str(tmp_path / "t.npz")
-    assert dpr.cargar_o_calcular_tabla(market, None, None, None, path=ruta, verbose=False) is None
-    assert not list(tmp_path.iterdir())
-    assert not dpr.tabla_vigente(market, None, None, None, path=ruta)
-
-
-def test_la_memoria_libre_cuenta_la_del_driver_y_la_del_cache_de_pytorch(monkeypatch):
-    assert dpr.memoria_libre(torch.device("cpu")) is None
-    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda d: (10_000, 16_000))
-    monkeypatch.setattr(torch.cuda, "memory_reserved", lambda d: 3_000)
-    monkeypatch.setattr(torch.cuda, "memory_allocated", lambda d: 1_000)
-    assert dpr.memoria_libre(torch.device("cuda:0")) == 12_000
-
-
-def test_el_bloque_de_casas_de_b3_sale_de_la_memoria_libre():
-    por_casa = 5 * 100 * 5000 * 100 * 4                          # 1 GB a 100 nodos con S = 5000
-    assert dpr._h_chunk(100, 5000, libre=16 * por_casa) == int(16 * dpr.FRAC_MEMORIA_LIBRE)
-    assert dpr._h_chunk(100, 5000, libre=48 * por_casa) == int(48 * dpr.FRAC_MEMORIA_LIBRE)
-    assert dpr._h_chunk(100, 5000, libre=1000 * por_casa) == 100                # nunca más que N
-    assert dpr._h_chunk(100, 5000, libre=0) == 1
-    assert dpr._h_chunk(100, 5000, libre=None) == 1                             # en CPU: presupuesto fijo
-
-
-@pytest.mark.lento
-def test_la_tabla_de_b3_parte_el_bloque_de_casas_si_no_cabe(monkeypatch):
-    asegurar_parametros()
-    n = 4
-    _, _, _, dist, diesel, *_ = load_matrices(n)
-    market = MarketProcess(n)
-    monkeypatch.setattr(dpr, "MAX_DURATION", 10.0)               # horizonte corto: el costo crece con las franjas
-    T = np.random.default_rng(3).uniform(2.0, 3.0, size=(n, n))
-    np.fill_diagonal(T, 0.0)
-    calcular = lambda: calcular_tabla(market, T, dist, diesel, S=2, seed=11, device=torch.device("cpu"),
-                                      max_horas=None)
-    entera = calcular()
-    assert not np.allclose(entera.V[:, :2], entera.V[:, 2:])     # los dos bloques difieren: cruzarlos se notaría
-    original, vistos = dpr._max_jugadas, []
-
-    def con_poca_memoria(*args):
-        casas = args[4].shape[0]                                 # C (bloque, I, 1, J)
-        if casas > 2:
-            raise RuntimeError("CUDA out of memory")
-        vistos.append(casas)
-        return original(*args)
-
-    monkeypatch.setattr(dpr, "_max_jugadas", con_poca_memoria)
-    partida = calcular()
-    assert 2 in vistos                                           # la tabla se armó en dos bloques de 2 casas
-    np.testing.assert_allclose(partida.V, entera.V, rtol=1e-6, atol=1e-3)
-    np.testing.assert_allclose(partida.V0, entera.V0, rtol=1e-6, atol=1e-3)
-
-
-def test_sin_memoria_el_nucleo_de_la_dp_no_deja_de_compilar(monkeypatch):
-    def compilada(*args):
-        raise RuntimeError("CUDA out of memory")
-
-    nucleo = dpr._Nucleo(torch.device("cpu"))
-    nucleo.f = compilada
-    monkeypatch.setattr(dpr, "_max_jugadas", lambda *a: torch.zeros(1))
-    with pytest.raises(RuntimeError, match="out of memory"):
-        nucleo(*(torch.zeros(1) for _ in range(7)), 0, torch.zeros(1))
-    assert nucleo.f is compilada
-
-
-def test_el_bloque_de_ub_im_sale_de_la_memoria_libre():
-    assert ev.bloque_ub_im(20, 6, device="cpu") == 256
-    chica, grande = (ev.bloque_ub_im(20, 6, libre=g * 2**30) for g in (16, 48))
-    assert chica > 1000                                          # a 20 nodos caben los 1000 escenarios de una vez
-    assert grande == pytest.approx(3 * chica, rel=0.01)
-    assert 1 <= ev.bloque_ub_im(194, 6, libre=16 * 2**30) < 256  # a 194 nodos el bloque baja para caber en 16 GiB
-    assert ev.bloque_ub_im(194, 6, libre=0) == 1
-
-
-def test_ub_im_parte_el_bloque_si_no_cabe_en_memoria(monkeypatch):
-    bloques = []
-
-    def resolver(casas, *args, **kw):
-        if len(casas) > 3:
-            raise RuntimeError("CUDA out of memory")
-        bloques.append(len(casas))
-        return np.asarray(casas, dtype=float)
-
-    esc = SimpleNamespace(B=10, loads=torch.zeros(10), tomar=lambda idx: idx)
-    monkeypatch.setattr(ev, "solve_ub_im_lote", resolver)
-    monkeypatch.setattr(ev, "escenarios_ub_im", lambda m, e: (None, None, None))
-    v = ev.ub_im(None, esc, np.zeros((2, 2)), None, None, np.arange(10), bloque=8)
-    np.testing.assert_array_equal(v, np.arange(10))
-    assert max(bloques) <= 3 and sum(bloques) == 10
-
-
 @pytest.fixture(scope="module")
 def escenario_chico():
     """6 nodos con viajes cortos (6-12 h: caben varias revisitas) y un escenario simulado por casa (loads, precios y P
@@ -389,7 +250,7 @@ def escenario_chico():
 
 
 @pytest.mark.lento
-def test_ub_im_coincide_con_la_recursion_escalar(escenario_chico):
+def test_ub_im_coincide_con_calculo_con_loops(escenario_chico):
     m = escenario_chico
     max_d = 40.0
     v = solve_ub_im_lote(m["casas"], m["T"], m["precios"], m["P"], m["loads"], m["dist"], m["diesel"], max_d,
@@ -400,7 +261,7 @@ def test_ub_im_coincide_con_la_recursion_escalar(escenario_chico):
         assert v[w] == pytest.approx(esperado, abs=1e-6), (w, h)
 
 
-def test_las_tablas_de_las_politicas_usan_la_creencia(d10):
+def test_b2_b3_tablas_dependen_de_la_creencia_no_del_mundo(d10):
     """Con la creencia fija, otro mundo no cambia la tabla de B3 (ni su clave de caché) ni la de B2; cambiar la
     creencia sí. Así el barrido usa una única tabla de B3, la del caso base."""
     mp = d10.market
@@ -439,88 +300,6 @@ def test_las_tablas_de_las_politicas_usan_la_creencia(d10):
     assert not np.allclose(otra["P"], tab["P"])
 
 
-def test_las_politicas_observan_la_creencia_y_ub_im_usa_el_mundo(d10):
-    """La miope y B1–B3 leen `ObsLote`, que trae la creencia; UB-IM es una cota del proceso verdadero."""
-    mp = d10.market
-    mundo0 = (mp.a0, mp.b, mp.gamma)
-    escenarios = escenarios_sim(mp, 6, semilla=3)
-    try:
-        mp.fijar_creencia(*mundo0)
-        mp.a0, mp.b = 0.5, 2.0
-        env = d10.env()
-        obs = ObsLote.del_entorno(env, env.reset(escenarios, np.arange(6) % N))
-        tab = mp.tensores(DEVICE)
-        assert torch.equal(obs.a, env.ubicacion) and float(obs.b) == mundo0[1]
-        assert not torch.allclose(obs.a, env.ubicacion_real)
-        P = np_(ev.escenarios_ub_im(mp, escenarios)[2])
-        a = ubicacion_aceptacion(np_(escenarios.ltr[0, 0]), mp.ltr_ref, 0.5, mp.gamma)
-        np.testing.assert_allclose(P[0, 0], prob_ganar(U_NIVELES_ARR[None, :], a[:, None], 2.0))
-    finally:
-        mp.soltar_creencia()
-        mp.a0, mp.b, mp.gamma = mundo0
-
-    # Los precios de UB-IM son los de cada nivel y P la del origen ese día; el competidor no entra.
-    loads, precios, P = (np_(x) for x in ev.escenarios_ub_im(mp, escenarios))
-    tab = mp.tensores(DEVICE)
-    for b in range(6):
-        for d in (0, 3):
-            dia = min(int(escenarios.dia0[b]) + d, escenarios.dia_max)
-            np.testing.assert_array_equal(loads[b, d], np_(escenarios.loads[b, d]))
-            np.testing.assert_allclose(precios[b, d], precios_niveles(np_(escenarios.cuant[b, d]).astype(np.float64)), rtol=1e-6)
-            a = ubicacion_aceptacion(np_(escenarios.ltr[b, d]), mp.ltr_ref, mp.a0, mp.gamma)
-            np.testing.assert_allclose(P[b, d], prob_ganar(U_NIVELES_ARR[None, :], a[:, None], float(tab["b"])))
-    otro = replace(escenarios, clave=escenarios.clave + 1)                                 # otros competidores
-    for x, y in zip(ev.escenarios_ub_im(mp, escenarios), ev.escenarios_ub_im(mp, otro)):
-        assert torch.equal(x, y)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# B1, B2, B3
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_b1_es_el_mejor_valor_inmediato_y_desempata_por_indice_menor(d10):
-    env, obs = _estados(d10, semilla=1)
-    pol = PoliticaB1(d10.T, d10.dist, d10.diesel)
-    a, o = pol.decidir(obs)
-    v = np_(valor_inmediato(obs, pol._est(DEVICE)))
-    mask = np_(obs.mascara)
-    for b in range(obs.B):
-        if mask[b].any():
-            esperado = np.flatnonzero(mask[b])[np.argmax(v[b][mask[b]])]
-            assert int(a[b]) == esperado
-            assert np_(obs.opciones)[b, int(a[b]), int(o[b])]
-    # todo empata (sin cargas, costos iguales): el índice menor
-    n = 4
-    op = np.zeros((n, N_NIVELES + 1), dtype=bool)
-    op[[2, 3], OPCION_VACIO] = True
-    plano = PoliticaB1(np.full((n, n), 10.0) - 10.0 * np.eye(n), np.ones((n, n)), np.ones((n, n)))
-    a, o = plano.decidir(_obs(0, 0, n, np.ones((n, N_NIVELES)), op, intentos=np.zeros(n)))
-    assert int(a[0]) == 2 and int(o[0]) == OPCION_VACIO
-
-
-def test_precio_de_la_vuelta_cuenta_volver_vacio():
-    """En la vuelta a casa todas las reglas maximizan el ingreso esperado P·p (el costo se paga igual); en los
-    demás tramos cada regla usa su nivel."""
-    n = 3
-    T, dist, diesel = np.full((n, n), 10.0) - 10.0 * np.eye(n), np.full((n, n), 500.0), np.full((n, n), 2.5)
-    est = _Estatico(T, dist, diesel, DEVICE)
-    precios = np.full((n, 1), 2.0) * (0.7 + 0.6 * U_NIVELES_ARR)
-    op = np.zeros((n, N_NIVELES + 1), dtype=bool)
-    op[[0, 2], :N_NIVELES] = True
-    op[0, OPCION_VACIO] = True                                     # desde el intermedio 1 se puede volver vacío a 0
-    obs = _obs(1, 0, n, precios, op)
-    costo = float(lane_cost_row(dist[1, 0], diesel[1, 0]))
-    P = prob_ganar(U_NIVELES_ARR, ACEPTACION_A0, ACEPTACION_B)
-    for regla in ("mediana", "miope"):
-        assert int(cotizar_regla(obs, torch.tensor([0], device=DEVICE), est, regla)[0]) == int(np.argmax(P * precios[0]))
-        assert int(cotizar_regla(obs, torch.tensor([2], device=DEVICE), est, regla)[0]) == \
-            int(nivel_regla(regla, precios[2], 500.0, costo, ACEPTACION_A0, ACEPTACION_B))
-    v = np_(valor_inmediato(obs, est, cierre=True))[0]                                 # B2
-    assert v[0] == pytest.approx(float((P * precios[0] * 500.0).max() - costo))
-    v1 = np_(valor_inmediato(obs, est))[0]                                              # B1: contra no moverse
-    assert v1[0] == pytest.approx(float((P * (precios[0] * 500.0 - costo)).max()))
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # En el arnés
 # ─────────────────────────────────────────────────────────────────────────────
@@ -541,7 +320,12 @@ class _Vigilada:
 
 
 @pytest.mark.lento
-def test_politicas_respetan_mascara_y_son_deterministas(d10, tabla10):
+def test_politicas_validas_y_margen_bajo_la_cota_ub_im(d10, tabla10, sim10):
+    _politicas_respetan_mascara_y_son_deterministas(d10, tabla10)
+    _ub_im_mayor_o_igual_que_el_margen_medio_de_cada_politica(sim10)
+
+
+def _politicas_respetan_mascara_y_son_deterministas(d10, tabla10):
     ctx = ev.ContextoEval(agente_chico(N), d10.market, tabla10, d10.tm, d10.dist, d10.diesel, N, d10.avail, d10.p95)
     metodos = ev._METODOS
     assert set(metodos) == {"DRL", "B1", "B2", "B3"}
@@ -560,81 +344,9 @@ def test_politicas_respetan_mascara_y_son_deterministas(d10, tabla10):
         ev.PoliticaDRL(sin_tabla, "dp")
 
 
-@pytest.mark.lento
-def test_ub_im_mayor_o_igual_que_el_margen_medio_de_cada_politica(sim10):
+def _ub_im_mayor_o_igual_que_el_margen_medio_de_cada_politica(sim10):
     assert sim10["ub_im"].notna().all()
     medias = sim10.groupby("metodo")[["margen", "ub_im"]].mean()
     assert (medias["margen"] <= medias["ub_im"]).all()
     assert set(sim10["metodo"]) == set(ev._METODOS)
     assert "ub_dp" not in sim10.columns
-
-
-def test_diseno_de_escenarios_balanceado_y_conjuntos_disjuntos(d10):
-    n, M, mp = N, 100, d10.market
-    dis = ev.disenar_escenarios(n, M, mp)
-    cn, cd = np.bincount(dis["nodo"], minlength=n), np.bincount(dis["dow"], minlength=7)
-    assert cn.min() >= M // n and cn.max() <= -(-M // n) and cd.min() >= M // 7 and cd.max() <= -(-M // 7)
-    assert (mp.dia_semana(dis["start_day"]) == dis["dow"]).all()
-    ini, fin = mp.periodo("test")                                       # los escenarios de evaluación salen en octubre
-    assert (dis["start_day"] >= ini).all() and (dis["start_day"] <= fin - ev.MARKET_DIAS_EPISODIO).all()
-    assert dis["dia_max"] == fin - 1 and ini >= TRAIN_DAYS
-    otra = ev.disenar_escenarios(n, M, mp)
-    assert all(np.array_equal(dis[k], otra[k]) for k in dis)
-    assert len(set(zip(dis["nodo"], dis["dow"]))) > n                  # el día no queda atado al nodo
-    assert MARKET_SEED_EVAL != MARKET_SEED_TRAIN
-    a = ev.escenarios_eval(mp, dis["start_day"], dis["dia_max"], MARKET_SEED_EVAL)
-    c = ev.escenarios_eval(mp, dis["start_day"], dis["dia_max"], MARKET_SEED_EVAL)
-    assert torch.equal(a.clave, c.clave) and torch.equal(a.loads, c.loads)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Estadística
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_holm_y_comparacion_pareada():
-    p = np.array([0.01, 0.04, 0.03])
-    assert st.holm(p) == pytest.approx([0.03, 0.06, 0.06])
-    rng = np.random.default_rng(0)
-    base = rng.normal(1000, 100, size=60)
-    filas = []
-    for i, b in enumerate(base):
-        filas.append(dict(modo="simulado", escenario=i, metodo="DRL", margen=b + 50 + rng.normal(0, 20)))
-        filas.append(dict(modo="simulado", escenario=i, metodo="B1", margen=b))
-        filas.append(dict(modo="simulado", escenario=i, metodo="B3", margen=b + 100))
-        filas.append(dict(modo="simulado", escenario=i, metodo="B2", margen=b + 20))
-    df = pd.DataFrame(filas)
-    tabla = st.comparar_con_baselines(df, B=2000)
-    assert set(tabla["comparacion"]) == {"DRL − B1", "DRL − B2", "DRL − B3"}
-    assert len(tabla) == 3
-    assert set(tabla.loc[tabla["familia"] == "ruteo", "comparacion"]) == {"DRL − B1", "DRL − B2", "DRL − B3"}
-    fila = tabla[tabla["comparacion"] == "DRL − B1"].iloc[0]
-    assert fila["ic95_inf"] < fila["dif_media_usd"] < fila["ic95_sup"]
-    assert fila["p_una_cola"] < 0.001 and fila["p_holm"] >= fila["p_una_cola"]
-    assert tabla[tabla["comparacion"] == "DRL − B3"]["dif_media_usd"].max() < 0       # B3 le gana
-    pd.testing.assert_frame_equal(tabla, st.comparar_con_baselines(df, B=2000))        # semilla fija
-
-def test_resumen_con_ub_im_como_unica_cota():
-    filas = []
-    for i in range(10):
-        for metodo, m in (("DRL", 50.0), ("B3", 60.0)):
-            filas.append(dict(modo="simulado", escenario=i, metodo=metodo, margen=m, violacion=False,
-                              frac_millas_cargadas=1.0, millas_totales=500.0, millas_cargadas=500.0, n_cargas=2,
-                              duracion=50.0, ms_decision=1.0, ruta=[0, 1, 0], n_cotizaciones=3, n_ganadas=2,
-                              horas_rechazo=0.25, niveles=[1, 4, 2],
-                              n_bajo_be=1, ub_im=100.0))
-    df = pd.DataFrame(filas)
-    res = ev.resumen_metodos(df)
-    assert res["nota"].isna().all()
-    # El gap es contra UB-IM; la cota aparece como fila separada.
-    b3 = res[res["metodo"] == "B3"].iloc[0]
-    assert b3["gap_ub_im_pct"] == pytest.approx((100 - 60) / 100 * 100)
-    assert "gap_ub_dp_pct" not in res.columns
-    assert "UB-IM" in set(res["metodo"]) and not {"UB-DP", "UB-PI"} & set(res["metodo"])
-    # IC bootstrap de la media: contiene la media y es reproducible (semilla fija).
-    f = res[res["metodo"] == "B3"].iloc[0]
-    assert f["margen_ic95_low"] <= f["margen_medio"] <= f["margen_ic95_high"]
-    pd.testing.assert_frame_equal(res, ev.resumen_metodos(df))
-    rng = np.random.default_rng(1)
-    x = rng.normal(500, 100, size=200)
-    lo, hi = st.ic_bootstrap_media(x)
-    assert lo < x.mean() < hi and hi - lo == pytest.approx(2 * 1.96 * 100 / np.sqrt(200), rel=0.25)

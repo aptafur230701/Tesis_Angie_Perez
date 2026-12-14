@@ -120,7 +120,7 @@ def figura_media_desv(t, path):
     for ax, (real, gen, nombre) in zip(axes, (("media_real", "media_gen", "Media de cargas por día"),
                                               ("std_real", "std_gen", "Desviación estándar de cargas por día"))):
         s = t[(t[real] > 0) & (t[gen] > 0)]
-        hb = ax.hexbin(s[real], s[gen], gridsize=60, xscale="log", yscale="log", bins="log", cmap="Oranges", mincnt=1)
+        ax.hexbin(s[real], s[gen], gridsize=60, xscale="log", yscale="log", bins="log", cmap="Oranges", mincnt=1)
         lim = [min(s[real].min(), s[gen].min()), max(s[real].max(), s[gen].max())]
         ax.plot(lim, lim, color="black", ls="--", lw=1, label="real = generado")
         ax.set(xlabel=f"{nombre}: real", ylabel=f"{nombre}: generador", title=nombre)
@@ -346,7 +346,6 @@ def main():
     fechas = dias["fechas"].astype("datetime64[D]")
     dow = (fechas.astype(np.int64) + 3) % 7
     cl = dias["count_loads"]
-    N = cl.shape[1]
     with np.load(params_path(), allow_pickle=False) as z:
         f_w, grupo, r_grupo = z["f_w"].astype(np.float64), z["grupo_lane"].astype(np.int64), z["r"].astype(np.float64)
     r_lane = r_grupo[np.clip(grupo, 0, len(r_grupo) - 1)]

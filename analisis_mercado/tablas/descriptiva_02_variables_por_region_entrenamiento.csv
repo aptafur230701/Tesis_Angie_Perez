@@ -1,0 +1,26 @@
+variable,region,hubs,n,% faltante,% cero,media,mediana,desv. est.,CV,p5,p95
+Cargas salientes (sin diagonal),Northeast,15,1170,0,0,6895,3772,7998,1.16,494.4,2.576e+04
+Cargas salientes (sin diagonal),Southeast,58,4524,0,0,2777,1833,2674,0.9628,273,8239
+Cargas salientes (sin diagonal),Midwest,60,4680,0,0.2137,3314,1872,4172,1.259,30,1.202e+04
+Cargas salientes (sin diagonal),Southwest,23,1794,0,0.3902,1396,706.5,1920,1.376,28,4843
+Cargas salientes (sin diagonal),West,38,2964,0,0.5398,1404,551.5,2321,1.653,12,6901
+LTR (cargas por camión),Northeast,15,1170,0,0,70.05,42.48,63.7,0.9094,6.727,197.3
+LTR (cargas por camión),Southeast,58,4524,0,0,39.2,32.29,31.33,0.7991,8.143,92.76
+LTR (cargas por camión),Midwest,60,4680,0.3632,0,42.21,28.95,48.47,1.148,0.7132,133.1
+LTR (cargas por camión),Southwest,23,1794,0.223,0,33.71,19.72,37.6,1.115,1.531,111.3
+LTR (cargas por camión),West,38,2964,0.3711,0,16.36,8.472,24.1,1.473,0.3181,64.43
+Camiones implícitos (cargas / LTR),Northeast,15,1170,0,0,104.9,86.87,73.89,0.7043,24.52,243.2
+Camiones implícitos (cargas / LTR),Southeast,58,4524,0,0,80.42,59.76,65.73,0.8174,14.45,209.9
+Camiones implícitos (cargas / LTR),Midwest,60,4680,0.3632,0.1716,93.89,70.75,92.78,0.9883,17.46,240.2
+Camiones implícitos (cargas / LTR),Southwest,23,1794,0.223,0.3911,62.66,43.08,77.2,1.232,3.766,184.9
+Camiones implícitos (cargas / LTR),West,38,2964,0.3711,0.5418,101,68.74,122.6,1.213,9.781,279.5
+Tarifa mediana q2 ($/milla),Northeast,15,1170,0,0,3.563,3.622,0.4421,0.1241,2.733,4.208
+Tarifa mediana q2 ($/milla),Southeast,58,4524,0,0,3.814,3.901,0.5121,0.1343,2.795,4.507
+Tarifa mediana q2 ($/milla),Midwest,60,4680,0.2137,0,3.833,3.834,0.3656,0.0954,3.191,4.387
+Tarifa mediana q2 ($/milla),Southwest,23,1794,0.3902,0,3.432,3.45,0.339,0.09878,2.854,3.945
+Tarifa mediana q2 ($/milla),West,38,2964,0.5398,0,3.155,3.109,0.4919,0.1559,2.385,4.096
+Tarifa media ($/milla),Northeast,15,1170,0,0,3.675,3.734,0.4313,0.1174,2.842,4.288
+Tarifa media ($/milla),Southeast,58,4524,0,0,3.827,3.91,0.507,0.1325,2.799,4.499
+Tarifa media ($/milla),Midwest,60,4680,0.2137,0,3.857,3.857,0.381,0.09879,3.21,4.443
+Tarifa media ($/milla),Southwest,23,1794,0.3902,0,3.441,3.463,0.3284,0.09546,2.876,3.936
+Tarifa media ($/milla),West,38,2964,0.5398,0,3.145,3.099,0.4804,0.1527,2.382,4.064

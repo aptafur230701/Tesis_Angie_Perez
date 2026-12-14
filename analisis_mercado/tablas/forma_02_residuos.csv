@@ -1,0 +1,13 @@
+variable,periodo,desv. est. del residuo,memoria de un día,correlación con el residuo de q2
+"Tarifa mediana (q2), referencia",entrenamiento,0.1284,0.6524,
+"Tarifa mediana (q2), referencia",validacion,0.1566,0.4207,
+"Tarifa mediana (q2), referencia",prueba,0.1708,0.3853,
+Dispersión: log(q3/q1),entrenamiento,0.09999,0.459,0.0291
+Dispersión: log(q3/q1),validacion,0.1119,0.2971,0.08426
+Dispersión: log(q3/q1),prueba,0.117,0.2521,0.1165
+Cola baja: log(mínimo/q2),entrenamiento,0.1643,0.5218,-0.4212
+Cola baja: log(mínimo/q2),validacion,0.2027,0.3571,-0.5247
+Cola baja: log(mínimo/q2),prueba,0.2081,0.3162,-0.55
+Cola alta: log(máximo/q2),entrenamiento,0.148,0.4244,-0.2342
+Cola alta: log(máximo/q2),validacion,0.1638,0.2817,-0.243
+Cola alta: log(máximo/q2),prueba,0.1693,0.2356,-0.2542

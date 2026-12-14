@@ -216,7 +216,7 @@ def _figuras(cot, por_q, fig_dir):
 
 
 def validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out,
-                    M=MARKET_M_EVAL_WORLDS, quick=False, tabla=None) -> dict:
+                    M=MARKET_M_EVAL_WORLDS, tabla=None) -> dict:
     """Corre (a) y (c) con `agent` y escribe <out>/pricing_val/{tables,figures}. Devuelve las tablas."""
     tab_dir, fig_dir = (os.path.join(out, "pricing_val", d) for d in ("tables", "figures"))
     os.makedirs(tab_dir, exist_ok=True)
@@ -256,7 +256,7 @@ def _casos_de_prueba(n: int, M: int, market):
     no dependen de la aceptación, así que todas las celdas del barrido enfrentan los mismos."""
     dis = ev.disenar_escenarios(n, M, market, periodo="test", semilla=PRICING_VAL_SEED)
     escenarios = ev.escenarios_eval(market, dis["start_day"], dis["dia_max"], PRICING_VAL_SEED)
-    return ev._Casos(dis["nodo"], dis["start_day"], dis["dow"], escenarios)
+    return ev._Casos.desde_diseno(dis, escenarios)
 
 
 def barrido_aceptacion(agent, n, tm, dist, diesel, avail, p95, market, out,
@@ -321,6 +321,9 @@ def main():
     asegurar_parametros()
     tm, _, _, dist, diesel, _, avail, p95 = load_matrices(n)
     market = MarketProcess(n)
+    from mercado.fuente_generador import adjuntar_fuente
+    adjuntar_fuente(market)                          # config.FUENTE_MERCADO / TABLAS_MERCADO, como main.py
+    avail, p95 = market.tablas_del_agente(dist, diesel, avail, p95)
     agent, _ = load_checkpoint_compatible(ckpt, n, AM_D_H, AM_N_HEADS, AM_N_LAYERS, AM_D_FF, verbose=False)
     agent.eval()
     print(f"Checkpoint: {ckpt}")
@@ -329,7 +332,7 @@ def main():
         barrido_aceptacion(agent, n, tm, dist, diesel, avail, p95, market, out, M=M)
         return
     tabla = cargar_o_calcular_tabla(market, tm, dist, diesel)                # None si la DP no es tratable a este tamaño
-    validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out, tabla=tabla, M=M, quick=args.quick)
+    validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out, tabla=tabla, M=M)
 
 
 if __name__ == "__main__":

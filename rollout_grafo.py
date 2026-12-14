@@ -55,6 +55,12 @@ from greedy_rollout import construir_features
 
 _CAMPOS_ENV = ("reward", "raw", "done", "time_violation", "viajo", "cotizo", "gano")
 _CAMPOS_ESC = ("loads", "clave", "ltr", "cuant", "dia0")
+
+
+def _campos_esc(escenarios) -> tuple:
+    """Los campos tensor del Escenarios que se copian a los buffers fijos: los de siempre y, con la fuente "generador"
+    (que trae el índice y el día de la semana del escenario), también `indice` y `dow`."""
+    return _CAMPOS_ESC + tuple(c for c in ("indice", "dow") if getattr(escenarios, c) is not None)
 _SALIDAS_RED = ("log_prob", "value")
 
 # Grafos descartados (verificación fallida, captura a medias o regrabación por desborde): se mantienen vivos hasta el
@@ -229,7 +235,7 @@ class RolloutGrafo:
         self._constantes = {k: v for k, v in vars(env).items() if isinstance(v, torch.Tensor) and k not in self.estado}
         m = args_reset[0]
         c = (lambda x: x.clone()) if self.copiar_escenarios else (lambda x: x)
-        self.escenarios = replace(m, **{campo: c(getattr(m, campo)) for campo in _CAMPOS_ESC})
+        self.escenarios = replace(m, **{campo: c(getattr(m, campo)) for campo in _campos_esc(m)})
         self.masks = masks.clone()
         z = lambda *s, dtype=torch.long: torch.zeros(*s, dtype=dtype, device=self.dev)
         self.t, self.offset = z(1), z(1)
@@ -254,7 +260,9 @@ class RolloutGrafo:
             setattr(env, k, b)
         if escenarios.dia_max != self.escenarios.dia_max or escenarios.loads.shape != self.escenarios.loads.shape:
             raise ValueError("RolloutGrafo: los escenarios cambiaron de forma o de último día (las grabaciones son fijas)")
-        for c in _CAMPOS_ESC:
+        if (self.escenarios.indice is None) != (escenarios.indice is None):
+            raise ValueError("RolloutGrafo: los escenarios cambiaron de fuente (datos / generador)")
+        for c in _campos_esc(self.escenarios):
             fijo, nuevo = getattr(self.escenarios, c), getattr(escenarios, c)
             if nuevo is fijo:
                 continue

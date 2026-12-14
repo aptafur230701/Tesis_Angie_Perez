@@ -1,0 +1,7 @@
+periodo,modelo,coeficiente,EE,cambio en q_ij / q_ji por 1 DE del desbalance relativo (%),IC inf (%),IC sup (%),pareja-días
+entrenamiento,dentro de la pareja (efecto fijo de pareja y día de la semana),0.2309,0.01638,5.782,4.946,6.626,739878
+entrenamiento,entre parejas (promedio de cada pareja),0.1917,0.02547,8.24,6.031,10.49,16046
+validacion,dentro de la pareja (efecto fijo de pareja y día de la semana),0.009908,0.008219,0.2415,-0.1679,0.6526,277769
+validacion,entre parejas (promedio de cada pareja),0.4466,0.02771,24.53,21.25,27.89,14867
+prueba,dentro de la pareja (efecto fijo de pareja y día de la semana),0.03708,0.007708,0.907,0.521,1.294,291974
+prueba,entre parejas (promedio de cada pareja),0.5431,0.02808,26.03,23.11,29.02,15166

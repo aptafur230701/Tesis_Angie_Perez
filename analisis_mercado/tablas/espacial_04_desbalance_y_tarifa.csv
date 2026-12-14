@@ -1,0 +1,7 @@
+periodo,variable,entre hubs (Spearman del promedio del periodo),día a día dentro del hub,IC inf,IC sup
+entrenamiento,tarifa q2,0.3138,0.2471,0.1324,0.309
+entrenamiento,cargas salientes,,0.6657,0.6018,0.7456
+validacion,tarifa q2,0.5489,-0.01888,-0.0945,0.02904
+validacion,cargas salientes,,0.5372,0.4655,0.6775
+prueba,tarifa q2,0.5717,-0.04527,-0.09968,-0.02986
+prueba,cargas salientes,,0.6449,0.5508,0.6871

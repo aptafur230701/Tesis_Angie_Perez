@@ -1,9 +1,8 @@
 """
 debug_utils.py
 ==============
-Utilidades de debugging numérico para el pipeline PPO + Attention Model.
-Reemplaza torch.nan_to_num() como mecanismo silencioso de corrección
-por fallos inmediatos con mensajes claros.
+Utilidades de debugging numérico para el pipeline PPO + Attention Model: fallan de inmediato, con un mensaje claro,
+en lugar de corregir en silencio los NaN/Inf.
 """
 
 import torch

@@ -1,0 +1,10 @@
+variable,periodo,desv. est. de log - media del hub,tras quitar ciclo semanal,tras quitar además el nivel reciente,% de varianza que sobrevive
+Cargas salientes,entrenamiento,0.7118,0.5758,0.4725,44.07
+Cargas salientes,validacion,0.6178,0.4674,0.458,54.96
+Cargas salientes,prueba,0.7401,0.5646,0.5632,57.92
+LTR,entrenamiento,0.4533,0.4192,0.4184,85.18
+LTR,validacion,0.6005,0.5893,0.5789,92.91
+LTR,prueba,0.3937,0.4048,0.4083,107.6
+Tarifa mediana (q2),entrenamiento,0.08596,0.08534,0.07668,79.57
+Tarifa mediana (q2),validacion,0.1295,0.1292,0.08773,45.87
+Tarifa mediana (q2),prueba,0.1313,0.1303,0.09467,52.01

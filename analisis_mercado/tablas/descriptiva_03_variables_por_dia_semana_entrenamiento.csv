@@ -1,0 +1,36 @@
+variable,dia,n,% faltante,% cero,media,mediana,desv. est.,CV,p5,p95
+Cargas salientes (sin diagonal),Lun,2328,0,0.04296,3972,2282,5004,1.26,53,1.361e+04
+Cargas salientes (sin diagonal),Mar,2134,0,0.09372,3949,2216,5012,1.269,54.65,1.33e+04
+Cargas salientes (sin diagonal),Mié,2134,0,0.1406,3637,2056,4664,1.282,44,1.221e+04
+Cargas salientes (sin diagonal),Jue,2134,0,0.1406,3011,1682,3929,1.305,43.3,1.025e+04
+Cargas salientes (sin diagonal),Vie,2134,0,0,2396,1383,3186,1.33,35.3,8161
+Cargas salientes (sin diagonal),Sáb,2134,0,0.5155,1361,844,1661,1.22,16.65,4552
+Cargas salientes (sin diagonal),Dom,2134,0,0.6092,1372,866.5,1656,1.207,14,4611
+LTR (cargas por camión),Lun,2328,0.08591,0,30.44,21.38,32.11,1.055,0.7044,96.11
+LTR (cargas por camión),Mar,2134,0.4686,0,42.43,28.26,51.19,1.206,0.9713,141.3
+LTR (cargas por camión),Mié,2134,0.3749,0,43.59,29.48,47.22,1.083,1.037,145.3
+LTR (cargas por camión),Jue,2134,0.3749,0,48.04,32.62,52.99,1.103,1.17,153.5
+LTR (cargas por camión),Vie,2134,0.09372,0,35.37,24.57,37.99,1.074,0.7681,113.5
+LTR (cargas por camión),Sáb,2134,0.04686,0,32.16,22.55,34,1.057,0.607,100.3
+LTR (cargas por camión),Dom,2134,0.04686,0,30.5,21.31,32.26,1.058,0.6744,94.13
+Camiones implícitos (cargas / LTR),Lun,2328,0.08591,0.04299,143.2,119.3,113.3,0.7912,29.39,326.4
+Camiones implícitos (cargas / LTR),Mar,2134,0.4686,0.09416,109.3,91.85,97.66,0.8939,17.58,255.4
+Camiones implícitos (cargas / LTR),Mié,2134,0.3749,0.09407,97.2,77.25,98.11,1.009,12.55,236.2
+Camiones implícitos (cargas / LTR),Jue,2134,0.3749,0.09407,76.85,57.01,84.26,1.096,10.14,197.2
+Camiones implícitos (cargas / LTR),Vie,2134,0.09372,0,83.81,61.57,85,1.014,12.56,227
+Camiones implícitos (cargas / LTR),Sáb,2134,0.04686,0.5157,51.98,39.71,46.51,0.8947,8.469,132.4
+Camiones implícitos (cargas / LTR),Dom,2134,0.04686,0.6095,51.65,41.74,41.79,0.8092,8.315,127
+Tarifa mediana q2 ($/milla),Lun,2328,0.04296,0,3.591,3.668,0.5141,0.1432,2.659,4.317
+Tarifa mediana q2 ($/milla),Mar,2134,0.09372,0,3.644,3.72,0.5258,0.1443,2.711,4.39
+Tarifa mediana q2 ($/milla),Mié,2134,0.1406,0,3.645,3.693,0.5249,0.144,2.733,4.413
+Tarifa mediana q2 ($/milla),Jue,2134,0.1406,0,3.587,3.633,0.4988,0.1391,2.693,4.332
+Tarifa mediana q2 ($/milla),Vie,2134,0,0,3.572,3.623,0.4872,0.1364,2.716,4.317
+Tarifa mediana q2 ($/milla),Sáb,2134,0.5155,0,3.671,3.722,0.5255,0.1431,2.729,4.444
+Tarifa mediana q2 ($/milla),Dom,2134,0.6092,0,3.679,3.741,0.5339,0.1451,2.744,4.46
+Tarifa media ($/milla),Lun,2328,0.04296,0,3.613,3.689,0.5195,0.1438,2.684,4.35
+Tarifa media ($/milla),Mar,2134,0.09372,0,3.674,3.752,0.533,0.1451,2.72,4.42
+Tarifa media ($/milla),Mié,2134,0.1406,0,3.675,3.734,0.5347,0.1455,2.74,4.451
+Tarifa media ($/milla),Jue,2134,0.1406,0,3.605,3.656,0.5034,0.1396,2.71,4.363
+Tarifa media ($/milla),Vie,2134,0,0,3.588,3.642,0.4901,0.1366,2.73,4.337
+Tarifa media ($/milla),Sáb,2134,0.5155,0,3.687,3.741,0.5257,0.1426,2.746,4.457
+Tarifa media ($/milla),Dom,2134,0.6092,0,3.682,3.743,0.5317,0.1444,2.733,4.454

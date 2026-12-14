@@ -23,6 +23,10 @@ Uso
   Variables de entorno: NODOS, PRECIO (o --precio), EVAL_ONLY=1 (solo evalúa el checkpoint guardado), SOLO_ENTRENAR,
   SOLO_BASELINES y FUENTE_<N> (tamaño del que parte N).
 
+Mercado de los episodios (config.py): FUENTE_MERCADO=datos (por defecto, días reales) o generador (bancos de escenarios, ver
+mercado/generar_banco.py); REGIMEN_MERCADO (entrenamiento, o alterna solo para evaluar) y TABLAS_MERCADO. Con el generador se
+entrena con el régimen de entrenamiento y después se comparan los regímenes con `python comparar_regimenes.py`.
+
 Ablación de la decisión de precio (--precio, o la variable de entorno PRECIO)
 ----------------------------------------------------------------------------
   Cada brazo entrena y evalúa el DRL con una regla de precio (reglas_precio.py): mediana (p50 en todos los tramos),
@@ -72,12 +76,13 @@ from config import (
     AM_D_H, AM_N_HEADS, AM_N_LAYERS, AM_D_FF,
 )
 from problem_data import load_matrices
-from baselines.dp_relajada import cargar_o_calcular_tabla, tabla_vigente
+from baselines.dp_relajada import RejillaDelPlan, cargar_o_calcular_tabla, tabla_vigente
 from evaluation import (
     calcular_baselines, evaluar_escenarios_simulados, imprimir_resumen,
     save_results, plot_diagnostics, plot_ppo_diagnostics,
 )
 from mercado.market_process import MarketProcess, asegurar_parametros
+from mercado.fuente_generador import adjuntar_fuente, verificar_bancos
 from reglas_precio import REGLAS_ENTRENAMIENTO
 from registro_exploracion import guardar_registro
 from excel_report import guardar_escenarios, agregar_rutas_y_precios, agregar_hoja_tiempos
@@ -103,10 +108,12 @@ def _solo_entrenar() -> bool:
     return os.environ.get("SOLO_ENTRENAR", "0") == "1"
 
 
-def _cache_baselines(num_nodes: int) -> str:
-    """Caché de B1, B2, B3 y UB-IM de la evaluación de un tamaño."""
+def _cache_baselines(num_nodes: int, market=None) -> str:
+    """Caché de B1, B2, B3 y UB-IM de la evaluación de un tamaño. Con el generador (`market.etiqueta_cache()`) hay uno por régimen y por
+    tablas, para que evaluar en otro régimen o en días reales no pise los baselines ya calculados; con "datos" es el de siempre."""
+    etiqueta = "" if market is None else market.etiqueta_cache()
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos", "cache_eval",
-                        f"baselines_prueba_{num_nodes}nodos.pkl")
+                        f"baselines_prueba_{num_nodes}nodos{etiqueta}.pkl")
 
 
 def _run_am(
@@ -246,6 +253,15 @@ class TablaB3EnParalelo:
             self.proceso.terminate()
 
 
+def _texto_tabla(tabla) -> str:
+    """La tabla V de B3 en una línea del resumen."""
+    if tabla is None:
+        return "no tratable"
+    if isinstance(tabla, RejillaDelPlan):
+        return "no se calcula (B3 planifica cada episodio con el pronóstico)"
+    return f"{tabla.tiempo_calculo:.1f} s"
+
+
 def _evaluate_and_report(
     agent, NUM_NODES, time_matrix,
     distance_arr, diesel_arr, ep_rewards, ep_losses,
@@ -280,7 +296,7 @@ def _evaluate_and_report(
     sim_df = evaluar_escenarios_simulados(
         agent, market_process, tabla, time_matrix, distance_arr, diesel_arr, NUM_NODES,
         avail_expected_arr, reward_global_p95, periodo="test",
-        cache_path=_cache_baselines(NUM_NODES),
+        cache_path=_cache_baselines(NUM_NODES, market_process),
         semilla_eval=semilla_eval,
         precio_drl=precio,
     )
@@ -290,14 +306,14 @@ def _evaluate_and_report(
     print(f"{'='*60}")
     imprimir_resumen(sim_df, "Escenarios de prueba (salidas en octubre)")
     print(f"\n  Entrenamiento del DRL        : {train_time:.1f} s")
-    print("  Tabla V de B3                : " + ("no tratable" if tabla is None else f"{tabla.tiempo_calculo:.1f} s"))
+    print("  Tabla V de B3                : " + _texto_tabla(tabla))
     print(f"{'='*60}")
 
     summary_rows.append({
         "Model":                  label,
         "Node Size":              NUM_NODES,
         "DRL Training Time (s)":  train_time,
-        "DP Table Time (s)":      float("nan") if tabla is None else tabla.tiempo_calculo,
+        "DP Table Time (s)":      float("nan") if tabla is None or isinstance(tabla, RejillaDelPlan) else tabla.tiempo_calculo,
     })
 
     excel_path = os.path.join(cwd, f"DRL_Routing_Summary_{label}.xlsx")
@@ -331,7 +347,7 @@ def _run_one_size(
     Aislado en su propia función para que main() pueda llamarlo en secuencia sobre varios
     NUM_NODES: cada llamada guarda su checkpoint y sus resultados antes de que empiece la
     siguiente, y build_agent_for_training (transfer_learning.py) recoge automáticamente el
-    checkpoint del tamaño fuente (el anterior en NODE_SEQUENCE salvo FUENTE_TRANSFER).
+    checkpoint del tamaño fuente (el anterior en NODE_SEQUENCE salvo la variable FUENTE_<N>).
     """
     configurar_hp(NUM_NODES)       # hiperparámetros del tamaño (config.HP_POR_NODOS)
 
@@ -363,6 +379,11 @@ def _run_one_size(
     # (checkpoint) escenarios de septiembre y la evaluación (B2, B3, UB-IM) escenarios de octubre.
     asegurar_parametros()
     market_process = MarketProcess(NUM_NODES)
+    adjuntar_fuente(market_process)      # config.FUENTE_MERCADO: "datos" (días reales, como siempre) o "generador" (bancos)
+    # Lo que el agente sabe del mercado (disponibilidad esperada, P95 del reward, estadísticas por lane, desviación del índice): con las
+    # tablas del generador (config.TABLAS_MERCADO, o las de la fuente), las de sus días de referencia en vez de las de los días reales.
+    avail_expected_arr, reward_global_p95 = market_process.tablas_del_agente(distance_arr, diesel_arr, avail_expected_arr,
+                                                                             reward_global_p95)
     est_lane = market_process.estadisticas_dow(distance_arr, diesel_arr)   # una vez por nº de nodos
 
     # La tabla de B3 sale solo de los días de entrenamiento (como el DRL) y se usa solo en la evaluación: con una segunda
@@ -704,15 +725,16 @@ def _baselines_de_un_tamano(num_nodes: int) -> None:
     time_matrix, _, _, distance_arr, diesel_arr, *_ = load_matrices(num_nodes)
     asegurar_parametros()
     market = MarketProcess(num_nodes)
+    adjuntar_fuente(market)               # los baselines ven la misma fuente y las mismas tablas que la corrida
     tabla = cargar_o_calcular_tabla(market, time_matrix, distance_arr, diesel_arr)
     df = calcular_baselines(market, tabla, time_matrix, distance_arr, diesel_arr, num_nodes, periodo="test",
-                            cache_path=_cache_baselines(num_nodes), semilla_eval=MARKET_SEED_EVAL)
+                            cache_path=_cache_baselines(num_nodes, market), semilla_eval=MARKET_SEED_EVAL)
     print(f"\n  Margen medio (USD) en los escenarios de prueba, {num_nodes} nodos:")
     for metodo, margen in df.groupby("metodo", sort=False)["margen"].mean().items():
         print(f"    {metodo:<6} {margen:8.1f}")
     print(f"    UB-IM  {df['ub_im'].mean():8.1f}")
-    print("  Tabla V de B3: " + ("no tratable" if tabla is None else f"{tabla.tiempo_calculo:.1f} s"))
-    print(f"  Tiempo del tamaño: {(time.time() - t0) / 60:.1f} min → {_cache_baselines(num_nodes)}", flush=True)
+    print("  Tabla V de B3: " + _texto_tabla(tabla))
+    print(f"  Tiempo del tamaño: {(time.time() - t0) / 60:.1f} min → {_cache_baselines(num_nodes, market)}", flush=True)
 
 
 def _validar_corridas_parciales(precios: list, entorno: dict) -> None:
@@ -746,6 +768,9 @@ def main():
                                  # resultado a reportar es el de prueba. False: evalúa el último update. El checkpoint
                                  # am_checkpoint_<N>nodes.pt (último) se guarda siempre, y es el que usa el transfer learning.
     # ──────────────────────────────────────────────────────────────────────────
+
+    # Antes de borrar o calcular nada: con FUENTE_MERCADO=generador (o TABLAS_MERCADO=generador) están los bancos que se van a leer.
+    verificar_bancos(NODE_SIZES, entrenar=not EVAL_ONLY and os.environ.get("SOLO_BASELINES", "0") != "1")
 
     cwd = os.path.dirname(os.path.abspath(__file__))
     if not BRAZO:

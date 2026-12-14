@@ -1,0 +1,16 @@
+variable,periodo,n,% faltante,% cero,media,mediana,desv. est.,CV,p5,p95
+Cargas salientes (sin diagonal),entrenamiento,15132,0,0.2181,2829,1450,3993,1.412,34,1.01e+04
+Cargas salientes (sin diagonal),validacion,5820,0,0.2749,2277,1162,3426,1.505,29.95,8296
+Cargas salientes (sin diagonal),prueba,6014,0,0.2162,2078,1132,2958,1.423,28,7480
+LTR (cargas por camión),entrenamiento,15132,0.2115,0,37.4,25.62,42.35,1.132,0.8137,121
+LTR (cargas por camión),validacion,5820,0.3265,0,50.13,24.73,558.8,11.15,0.7508,136.5
+LTR (cargas por camión),prueba,6014,0.08314,0,36.83,26.46,39.67,1.077,0.936,117
+Camiones implícitos (cargas / LTR),entrenamiento,15132,0.2115,0.2053,88.4,64.93,90.43,1.023,11.29,234.5
+Camiones implícitos (cargas / LTR),validacion,5820,0.3265,0.2241,75.76,50.08,104.4,1.378,7.65,223
+Camiones implícitos (cargas / LTR),prueba,6014,0.08314,0.2163,63.44,48.59,60.78,0.9581,8.52,164.3
+Tarifa mediana q2 ($/milla),entrenamiento,15132,0.2181,0,3.627,3.688,0.5174,0.1427,2.714,4.388
+Tarifa mediana q2 ($/milla),validacion,5820,0.2749,0,3.719,3.751,0.5888,0.1583,2.744,4.607
+Tarifa mediana q2 ($/milla),prueba,6014,0.2162,0,3.778,3.836,0.576,0.1524,2.822,4.652
+Tarifa media ($/milla),entrenamiento,15132,0.2181,0,3.646,3.702,0.5213,0.143,2.721,4.403
+Tarifa media ($/milla),validacion,5820,0.2749,0,3.732,3.763,0.5777,0.1548,2.765,4.578
+Tarifa media ($/milla),prueba,6014,0.2162,0,3.76,3.803,0.5589,0.1487,2.83,4.591
