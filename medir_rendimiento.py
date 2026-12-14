@@ -31,6 +31,7 @@ def medir(num_nodes: int, updates: int, sin_corte: bool = False) -> None:
 
     import am_training
     from config import DEVICE, VAL_CHECKS, configurar_hp, set_seeds, SEED
+    from mercado.creencia import aplicar_creencia
     from mercado.fuente_generador import adjuntar_fuente
     from mercado.market_process import MarketProcess, asegurar_parametros
     from problem_data import load_matrices
@@ -41,6 +42,7 @@ def medir(num_nodes: int, updates: int, sin_corte: bool = False) -> None:
     tm, _, _, dist, diesel, _, avail, p95 = load_matrices(num_nodes)
     market = MarketProcess(num_nodes)
     adjuntar_fuente(market)                     # config.FUENTE_MERCADO: se mide con el mismo mercado que la corrida
+    aplicar_creencia(market)                    # y con la misma creencia (cambia las features, no el costo)
     avail, p95 = market.tablas_del_agente(dist, diesel, avail, p95)
     est = market.estadisticas_dow(dist, diesel)
     updates_completo = am_training.get_n_updates(num_nodes)

@@ -226,10 +226,12 @@ antes lo que se quiera conservar.
 | `EVAL_ONLY=1` | Solo evalúa. |
 | `SOLO_ENTRENAR=1` | Solo entrena. |
 | `SOLO_BASELINES=1` | Solo calcula baselines y cota. |
+| `B3_VARIANTES=0` | Salta las variantes de diagnóstico de B3 (por defecto se calculan con los baselines y salen en el grupo «Diagnóstico» del resumen): `B3-1cot` (cada cotización como la última de la visita), `B3-tablero-medio` (el futuro planeado sobre el tablero medio del pronóstico, no sobre sus sorteos) y `B3-mundo` (aceptación verdadera, referencia). Cada una tarda lo que B3. |
 | `FUENTE_<N>=M` | El tamaño N parte del checkpoint de M nodos. |
 | `FUENTE_MERCADO` | `generador` (por defecto) o `datos` (días reales): de dónde sale el mercado de cada episodio. |
 | `REGIMEN_MERCADO` | Con `generador`: `entrenamiento` (por defecto) o `alterna` (solo para evaluar). |
 | `TABLAS_MERCADO` | `datos` o `generador`: de dónde salen las tablas que conoce el agente (con `generador`, también el pronóstico de B2 y B3). Por defecto, igual que `FUENTE_MERCADO`. |
+| `CREENCIA` | Qué cree el planificador de la aceptación (B2, B3 y las features P(ganar) del DRL); el mundo no cambia. Por defecto (`config.CREENCIA`) es `estimada:500`: (a0, b, γ) estimados por máxima verosimilitud con 500 cotizaciones históricas simuladas (`mercado/creencia.py`); un planificador real no conoce la aceptación exacta. `estimada:N[:semilla]`: otro N (a mayor N, más cerca del mundo). `a0,b,gamma`: valores explícitos. `mundo`: la creencia es el mundo (referencia sin error de modelo; es la de los resultados anteriores a la creencia). La misma en entrenamiento, baselines y evaluación (todos los puntos de entrada la aplican); la corrida deja `creencia.json` en su carpeta de resultados. El caché de baselines (`datos/cache_eval/`) distingue la creencia en el nombre; un checkpoint entrenado con otra creencia no vale (las features P(ganar) cambian): reentrenar. |
 | `BANCOS_DIR` | Carpeta de los bancos de escenarios (por defecto `bancos/`). |
 | `BANCOS_PROCESOS` | Procesos que generan el banco (por defecto, los núcleos asignados). |
 | `GENERAR_BANCOS` | `0`: `main.py` no genera el banco si falta, avisa y se detiene. |

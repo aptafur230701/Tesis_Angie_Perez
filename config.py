@@ -203,6 +203,12 @@ def validar_aceptacion(b: float, gamma: float, a_min: float, a_max: float) -> No
 
 
 validar_aceptacion(ACEPTACION_B, ACEPTACION_GAMMA, ACEPTACION_A_MIN, ACEPTACION_A_MAX)
+# Creencia del planificador sobre la aceptación. El MUNDO (a0, b, γ de arriba) es el que sortea si se gana; B2, B3, la regla miope y las
+# features P(ganar) del DRL planifican con la CREENCIA, que es la misma para todos y una ESTIMACIÓN con datos (mercado/creencia.py): un
+# planificador real no conoce la aceptación exacta. "estimada:N[:semilla]" = máxima verosimilitud con N cotizaciones históricas simuladas
+# (a mayor N, más cerca del mundo); "a0,b,gamma" = valores explícitos; "mundo" = creencia = mundo (la referencia sin error de modelo).
+# Una sola por corrida, en entrenamiento y en evaluación (variable de entorno CREENCIA).
+CREENCIA = os.environ.get("CREENCIA") or "estimada:500"
 # LTR_REF no es constante: es la mediana del LTR por hub y día en los días de train (los 194 hubs, así no depende
 # de num_nodes) y la calcula MarketProcess al iniciar (≈ 25.7 con los días de entrenamiento).
 COTIZACION_HORAS = 0.25          # horas que se pierden por cada cotización rechazada (= una franja de la DP)
@@ -416,6 +422,10 @@ UBDP_S          = 1000    # sorteos del pronóstico de cada día de mercado de u
 UBDP_SEED       = 20261018   # semilla base de los sorteos del pronóstico de los planes
 # Los planes de los episodios que los necesitan en el mismo paso se calculan en lotes en la GPU.
 B3_PLANES_LOTE      = int(os.environ.get("B3_PLANES_LOTE", "32"))      # planes de B3 por lote (se recorta a la memoria libre)
+# Variantes de diagnóstico de B3 (B3-1cot, B3-tablero-medio, B3-mundo: baselines/b2_b3_memoria.py): cada una quita una pieza de
+# B3 para medir cuánto aporta. Se calculan con los baselines (cada una tarda lo que B3) y se reportan aparte, como diagnóstico.
+# B3_VARIANTES=0 las salta.
+B3_VARIANTES        = os.environ.get("B3_VARIANTES", "1") != "0"
 BOOTSTRAP_B     = 10000   # remuestreos del intervalo bootstrap de la diferencia pareada
 BOOTSTRAP_SEED  = 20261019
 
@@ -464,8 +474,8 @@ def get_n_updates(num_nodes: int) -> int:
     la fracción del entrenamiento, así que cambiar este número cambia toda la curva, no solo dónde termina.
     10 nodos: sin recalibrar."""
     if num_nodes <= 10:  return 500
-    if num_nodes <= 20:  return 1000
-    if num_nodes <= 50:  return 1500
-    if num_nodes <= 100: return 2000
-    if num_nodes <= 150: return 2500
-    return 3000                         # 194 nodos (la red completa)
+    if num_nodes <= 20:  return 2000
+    if num_nodes <= 50:  return 2000
+    if num_nodes <= 100: return 2500
+    if num_nodes <= 150: return 3000
+    return 3500                         # 194 nodos (la red completa)

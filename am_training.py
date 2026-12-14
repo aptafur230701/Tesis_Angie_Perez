@@ -1055,7 +1055,7 @@ def run_am_training(
             episodes_done = (update + 1) * n_episodes_per_update
             print(f"  [{num_nodes} nodos] update {update+1:>5}/{n_updates} | episodios {episodes_done:>8}/{total_episodes} "
                   f"| reward_train {avg_reward:6.1f}")
-            print(f"    val margen={v['margen']:.0f}usd acept={v['tasa_aceptacion']:.0%} nivel={v['nivel_medio']:.1f}")
+            print(f"    val margen={v['margen']:.0f}usd nivel={v['nivel_medio']:.1f}")
             if log_entry.get("val_ma") is not None:
                 ckpt = (f" *checkpoint guardado (mejor update={log_entry['ckpt_update']})"
                         if log_entry.get("val_best") else "")
@@ -1073,7 +1073,9 @@ def run_am_training(
         for sch in schedulers:
             sch.step()
 
-        # ── Tiempos por fase (s). "otro" = lo que no cae en ninguna fase medida.
+        # ── Tiempos del update (s): cada fase de _FASES_ORDEN va al log como t_<fase>, junto con t_otro (t_total menos la
+        # suma de las fases medidas) y t_total. En los updates de log se imprime el PROMEDIO por update desde el último
+        # print (con su % del total), y el acumulador se reinicia; la validación solo entra en los updates donde se valida.
         t_total = time.perf_counter() - t_update0
         for nombre in _FASES_ORDEN:
             log_entry[f"t_{nombre}"] = fases.t.get(nombre, 0.0)

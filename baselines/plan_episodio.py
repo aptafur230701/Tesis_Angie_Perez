@@ -199,6 +199,13 @@ def _tableros_del_plan(est: PlanEstatico, market, tab_pron):
     return A, P, Rk
 
 
+def _tablero_medio(A, P, Rk):
+    """Los tableros del plan colapsados en UN tablero medio (S = 1): cargas = la media sobre los sorteos redondeada al entero más cercano
+    (una lane con menos de 0.5 cargas esperadas desaparece), P y Rk = la media. Es lo que mantiene `B3-tablero-medio`: la
+    aceptación y los reintentos siguen siendo estocásticos, pero el futuro se planea sobre el mercado esperado y no sobre sus sorteos."""
+    return (A.float().mean(dim=2, keepdim=True).round().to(torch.int8), P.mean(dim=2, keepdim=True), Rk.mean(dim=3, keepdim=True))
+
+
 def valores_esperados(est: PlanEstatico, market, tab_pron) -> tuple:
     """`(ev, ev_casa)`, cada uno `(L, N, N)` float64: el valor esperado de un arco futuro i → j en cada uno de los L rezagos del pronóstico
     (`TablerosPronostico`, L rezagos × S sorteos), cotizando con la regla miope, y el del arco que cierra el ciclo (volver a casa).
@@ -257,7 +264,7 @@ def _cubeta(n: int, e_max: int) -> int:
 
 
 def planes_de_episodios(modelo, est: PlanEstatico, market, estado, filas, casas, S: int, semilla_base: int, tipo: str = "b3",
-                        lote: int = None) -> torch.Tensor:
+                        lote: int = None, medio: bool = False) -> torch.Tensor:
     """`(len(filas), N, Ns)` float32: el plan de cada (fila, casa) de `estado`, `V[nodo, franja]` de la casa con una sola salida, de B3
     (`tipo="b3"`, `calcular_planes_b3`) o de B2 (`tipo="b2"`, `calcular_planes_b2`).
 
@@ -265,9 +272,14 @@ def planes_de_episodios(modelo, est: PlanEstatico, market, estado, filas, casas,
     observado). El sorteo depende solo de (semilla_base, q0, casa, las cargas de hoy): el plan de una fila es el mismo en cualquier lote,
     posición u orden, y B2 y B3 ven el mismo pronóstico. Los episodios del mismo día `q0` forman lotes: de hasta `lote` planes de B3
     (B3_PLANES_LOTE, recortado a la memoria libre de la GPU) y todos juntos los de B2, que solo guardan los valores esperados. El estado
-    se pasa a numpy una sola vez, solo las filas pedidas (la descomposición del tablero observado y la semilla)."""
+    se pasa a numpy una sola vez, solo las filas pedidas (la descomposición del tablero observado y la semilla).
+
+    `medio=True` (solo B3; diagnóstico "B3-tablero-medio"): los S sorteos se colapsan en un tablero medio (`_tablero_medio`) y la DP
+    corre sobre ese único tablero."""
     if tipo not in ("b2", "b3"):
         raise ValueError(f"tipo de plan desconocido: {tipo!r}")
+    if medio and tipo != "b3":
+        raise ValueError("el tablero medio es solo de B3")
     filas, casas = [int(x) for x in filas], [int(x) for x in casas]
     n = len(filas)
     if n == 0:
@@ -299,11 +311,13 @@ def planes_de_episodios(modelo, est: PlanEstatico, market, estado, filas, casas,
                 V = calcular_planes_b2(est, ev, ev_casa, [casas[i] for i in pos], q0, s_min=s_min)
             else:
                 Ep = _cubeta(m, e_max) if dev.type == "cuda" else m
-                tab = dict(A=torch.zeros((Ep, L, N, S, N), dtype=torch.int8, device=dev),
-                           P=torch.zeros((Ep, L, N, S, K), dtype=torch.float32, device=dev),
-                           Rk=torch.zeros((Ep, L, K, N, S, N), dtype=torch.float32, device=dev), R0=est.R0)
+                Sd = 1 if medio else S                                                  # sorteos que entran a la DP
+                tab = dict(A=torch.zeros((Ep, L, N, Sd, N), dtype=torch.int8, device=dev),
+                           P=torch.zeros((Ep, L, N, Sd, K), dtype=torch.float32, device=dev),
+                           Rk=torch.zeros((Ep, L, K, N, Sd, N), dtype=torch.float32, device=dev), R0=est.R0)
                 for e, i in enumerate(pos):
-                    tab["A"][e], tab["P"][e], tab["Rk"][e] = _tableros_del_plan(est, market, modelo.tableros(est_np, i, L, S, semillas[i], dev))
+                    t3 = _tableros_del_plan(est, market, modelo.tableros(est_np, i, L, S, semillas[i], dev))
+                    tab["A"][e], tab["P"][e], tab["Rk"][e] = _tablero_medio(*t3) if medio else t3
                 casas_lote = [casas[i] for i in pos] + [0] * (Ep - m)                   # los planes de relleno se descartan
                 V = calcular_planes_b3(est, tab, casas_lote, q0, s_min=s_min)
                 del tab

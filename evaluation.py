@@ -24,6 +24,8 @@ mismos tableros y competidores: números aleatorios comunes).
 Métodos reportados:
   · DRL                  — destino y precio del DRL.
   · B1, B2, B3           — destino del baseline, precio con REGLA_PRECIO_BASELINES (miope).
+  · B3-1cot, B3-tablero-medio, B3-mundo — variantes de diagnóstico de B3 (baselines/b2_b3_memoria.py): cada una quita o cambia una
+                           pieza para medir cuánto aporta (config.B3_VARIANTES); se calculan y se cachean con los baselines y salen en su propio grupo.
 B2 y B3 planifican con el pronóstico del mercado a partir del tablero de hoy, que se estima del banco de entrenamiento del generador:
 con la fuente "datos" (días reales) no hay banco y solo corren B1 y la cota.
 
@@ -34,6 +36,7 @@ El harness también sabe correr "DRL-dest+<regla>" (destino del DRL, precio con 
 usa validate_pricing; el aporte del precio se reporta con la ablación (comparar_ablacion.py).
 """
 
+import dataclasses
 import hashlib
 import os
 import pickle
@@ -43,12 +46,12 @@ import torch
 import matplotlib.pyplot as plt
 import pandas as pd
 from config import (
-    DEVICE, MAX_DURATION, MARKET_DIAS_EPISODIO,
+    DEVICE, MAX_DURATION, MARKET_DIAS_EPISODIO, B3_VARIANTES,
     MARKET_SEED_EVAL, MARKET_M_EVAL_WORLDS, PENALIZACION_USD, REGLA_PRECIO_BASELINES, REPOSICION_MAX_MILLAS, UBIM_DT_HORAS,
     REWARD_SCALE_FACTOR, get_val_worlds, get_test_worlds,
 )
 from baselines.politicas import ObsLote, PoliticaB1, cotizar_regla
-from baselines.b2_b3_memoria import PoliticaB2, PoliticaB3
+from baselines.b2_b3_memoria import PoliticaB2, PoliticaB3, VARIANTES_B3
 from baselines.pronostico_mercado import ModeloPronostico, cargar_o_ajustar_pronostico
 from greedy_rollout import EntradasAgente, construir_features, contexto_agente
 from model.encoder import COT_COLS
@@ -62,7 +65,8 @@ from mercado.market_process import FIRMA_COMPETIDOR
 from stats_analysis import gap_pct, ic_bootstrap_media
 
 _BASELINES = ("B1", "B2", "B3")   # no dependen del agente: se calculan una vez y se cachean
-_METODOS = ("DRL",) + _BASELINES
+_DIAGNOSTICOS = tuple(c.nombre for c in VARIANTES_B3)   # variantes de B3 que quitan una pieza (config.B3_VARIANTES): también se cachean
+_METODOS = ("DRL",) + _BASELINES + _DIAGNOSTICOS
 # Nombre visible de cada método en los reportes (los códigos internos — "DRL-dest+miope", "UB-IM", … — quedan en
 # los datos y en escenarios_AM.csv), qué decide (columnas "destino" y "precio" del resumen) y el grupo en que se reporta.
 _PRECIO_TRAMO = "El que maximiza la ganancia esperada del tramo, sin mirar los siguientes"
@@ -71,6 +75,9 @@ NOMBRE = {
     "B1": "B1 · Mejor tramo inmediato",
     "B2": "B2 · Plan con valores esperados",
     "B3": "B3 · Programación dinámica",
+    "B3-1cot": "B3-1cot · B3 con cada cotización como la última de la visita",
+    "B3-tablero-medio": "B3-tablero-medio · B3 con el futuro planeado sobre el tablero medio",
+    "B3-mundo": "B3-mundo · B3 con la aceptación verdadera",
     "UB-IM": "Máximo teórico (información del mercado)",
 }
 DECISION = {
@@ -79,18 +86,24 @@ DECISION = {
     "B2": ("En cada ciudad replanifica el resto de la ruta con las cargas y tarifas que espera del mercado de hoy", _PRECIO_TRAMO),
     "B3": ("Programación dinámica sobre el mercado que espera a partir de hoy, replanificada cada día",
            f"El del mismo plan (hasta {COTIZACIONES_MAX_POR_NODO} intentos por ciudad)"),
+    "B3-1cot": ("El de B3", "El de la DP, contando solo la cotización de hoy (si se pierde, supone salir vacío)"),
+    "B3-tablero-medio": ("El de B3", "El de la DP, con el futuro sobre un solo tablero (el medio del pronóstico) en vez de sus sorteos"),
+    "B3-mundo": ("El de B3, planificando con la aceptación verdadera del mercado", "El del mismo plan"),
     "UB-IM": ("Conoce de antemano el mercado de todo el ciclo (cargas, tarifas y aceptación de cada día)",
               "El mejor nivel para cada carga, sin conocer la oferta del competidor"),
 }
-GRUPO_DRL, GRUPO_BASELINES, GRUPO_COTAS = (
+GRUPO_DRL, GRUPO_BASELINES, GRUPO_DIAGNOSTICO, GRUPO_COTAS = (
     "Modelo propuesto",
     "Métodos de comparación",
+    "Diagnóstico: B3 sin una de sus piezas (no son métodos de comparación)",
     "Referencias (no son métodos aplicables en la práctica)")
 
 
 def _grupo(metodo: str) -> str:
     if metodo == "DRL":
         return GRUPO_DRL
+    if metodo in _DIAGNOSTICOS:
+        return GRUPO_DIAGNOSTICO
     return GRUPO_COTAS if metodo.startswith("UB-") else GRUPO_BASELINES
 
 
@@ -128,18 +141,29 @@ class PoliticaBaseline:
         return self.p.decidir(ObsLote.del_entorno(env, masks, con_mercado=getattr(self.p, "usa_mercado", False)), activo)
 
 
+class PoliticaBaselineMundo(PoliticaBaseline):
+    """B3-mundo: lee la aceptación VERDADERA del mercado (ubicación y pendiente del mundo) en vez de la creencia. Es una referencia
+    (ninguna política aplicable puede leerla): mide lo que cuesta la creencia imperfecta."""
+
+    def decidir(self, env, masks, activo) -> tuple:
+        obs = ObsLote.del_entorno(env, masks, con_mercado=True)
+        obs = dataclasses.replace(obs, a=env.ubicacion_real, b=env.pendiente_real)
+        return self.p.decidir(obs, activo)
+
+
 class PoliticaDRL:
     """El agente como política del arnés: destino con la cabeza de destino (argmax, batcheado en el dispositivo);
     precio con la cabeza de precio (precio="drl"), con una regla fija (comparación a ruta fija) o con el plan de B3 ("dp").
     Lee el estado observable del entorno (las mismas features que en el entrenamiento)."""
 
-    def __init__(self, ctx, precio: str = "drl"):
+    def __init__(self, ctx, precio: str = "drl", sombra_dp: bool = False):
         if precio not in ("drl", "dp") and precio not in REGLAS_PRECIO:
             raise ValueError(f"precio desconocido: {precio!r}")
-        if precio == "dp" and "B3" not in ctx.politicas:
-            raise ValueError('precio="dp" necesita B3, que planifica con el pronóstico del generador (no corre con la fuente "datos")')
-        self.ctx, self.precio = ctx, precio
+        if (precio == "dp" or sombra_dp) and "B3" not in ctx.politicas:
+            raise ValueError('el precio del plan de B3 necesita B3, que planifica con el pronóstico del generador (no corre con la fuente "datos")')
+        self.ctx, self.precio, self.sombra_dp = ctx, precio, sombra_dp
         self.nombre = "DRL" if precio == "drl" else f"DRL-dest+{precio}"
+        self.sombra = None      # con sombra_dp: {"o_dp", "perdida_dp"} de la última decisión (ejecutar_lote los registra por paso)
 
     def decidir(self, env, masks, activo) -> tuple:
         c = self.ctx
@@ -155,14 +179,31 @@ class PoliticaDRL:
         elif self.precio != "drl":
             obs = ObsLote.del_entorno(env, masks)
             o = cotizar_regla(obs, a, c.politicas["B1"]._est(env.device), self.precio)
+        elif self.sombra_dp:
+            # Solo se registra: el DRL sigue cotizando lo suyo. Lo que el plan de B3 cotizaría en este mismo estado, y cuánto cree el
+            # plan que se pierde con el nivel del DRL.
+            b3 = c.politicas["B3"]
+            obs = ObsLote.del_entorno(env, masks, con_mercado=getattr(b3, "usa_mercado", False))
+            o_dp, perdida, v_dp = b3.precio_y_perdida_en(obs, a, o, activo)
+            self.sombra = dict(o_dp=o_dp, perdida_dp=perdida, v_dp=v_dp)
+            if c.critic is not None:         # lo que el crítico del DRL cree que vale este estado (USD de margen restante), para compararlo con v_dp
+                with torch.no_grad():
+                    self.sombra["v_critico"] = c.critic(feats).double() * REWARD_SCALE_FACTOR
         return a, o
 
 
 # ── Arnés: una política, B episodios ─────────────────────────
 
-def ejecutar_lote(politica, env, escenarios, nodos, distance_arr) -> list:
+PROGRESO_CADA_S = 60.0     # segundos entre líneas de avance de `ejecutar_lote` (los métodos que tardan menos no imprimen avance)
+
+
+def ejecutar_lote(politica, env, escenarios, nodos, distance_arr, progreso: str = None) -> list:
     """Corre `politica` sobre los B episodios de `escenarios` (nodos de inicio `nodos`) y devuelve una lista de B dicts
     con las métricas de cada ruta.
+
+    progreso: con un nombre (el del método) imprime cada PROGRESO_CADA_S segundos una línea con el paso, los episodios ya terminados y los
+    minutos transcurridos; sin nombre no imprime nada. Si la política deja en `politica.sombra` tensores (B,), se registran en cada paso
+    (el DRL con `sombra_dp`: la opción y la pérdida del plan de B3 en el mismo estado) y salen en `pasos`.
 
     Métricas: margen (suma de env.last_raw_reward, más PENALIZACION_USD si el ciclo falla: la misma penalización del
     entrenamiento y de la DP de B3), violacion (no cerró el ciclo en casa dentro de max_duration; no salir
@@ -180,7 +221,10 @@ def ejecutar_lote(politica, env, escenarios, nodos, distance_arr) -> list:
     sin_salida = env.sin_salida.cpu().numpy()
     filas = torch.arange(B, device=env.device)
     log, t_dec, n_dec = [], 0.0, 0
-    for _ in range(env.max_steps):
+    t_ini = t_aviso = time.perf_counter()
+    if progreso:
+        print(f"    {progreso}: {B} episodios en marcha", flush=True)
+    for paso in range(1, env.max_steps + 1):
         if not bool(activo.any()):
             break
         _sync()
@@ -190,12 +234,13 @@ def ejecutar_lote(politica, env, escenarios, nodos, distance_arr) -> list:
         t_dec += time.perf_counter() - t0
         n_dec += int(activo.sum())
         cur = env.current_node
+        sombra = getattr(politica, "sombra", None) or {}
         antes = dict(
             a=a, o=o, activo=activo, i=cur, t=env.time_elapsed.double(), precios_a=env.precios_row[filas, a],
             mediana=env.rate_row_obs[filas, a].double(), a_creida=env.ubicacion, b_creida=env.pendiente,
             a_real=env.ubicacion_real, b_real=env.pendiente_real, dia=env.current_day, ltr=env.ltr_actual,
             ind_i=env.market_index[filas, cur], ind_j=env.market_index[filas, a], n_rech=env.n_rechazos,
-            costo_a=env.cost_rows[filas, a],
+            costo_a=env.cost_rows[filas, a], **sombra,
         )
         _, term, masks = env.step(a, o)
         despues = dict(raw=env.last_raw_reward.double(), cotizo=env.last_cotizo, gano=env.last_gano,
@@ -203,6 +248,10 @@ def ejecutar_lote(politica, env, escenarios, nodos, distance_arr) -> list:
                        t2=env.time_elapsed.double(), viol=env.last_time_violation, term=term)
         log.append({k: v.cpu().numpy() for k, v in {**antes, **despues}.items()})
         activo = activo & ~term
+        if progreso and time.perf_counter() - t_aviso >= PROGRESO_CADA_S:
+            t_aviso = time.perf_counter()
+            print(f"    {progreso}: paso {paso}, {B - int(activo.sum())}/{B} episodios terminados, "
+                  f"{(t_aviso - t_ini) / 60:.1f} min", flush=True)
     ms = 1000.0 * t_dec / n_dec if n_dec else float("nan")
     dur = env.time_elapsed.double().cpu().numpy()
     nodos = env.start_node.cpu().numpy()
@@ -246,6 +295,14 @@ def _metricas_episodio(b, log, casa, sin_salida, duracion, ms, distance_arr) -> 
             indice_origen=float(L["ind_i"][b]), indice_destino=float(L["ind_j"][b]),
             rechazos_previos=int(L["n_rech"][b]),
         ))
+        if "o_dp" in L:        # DRL con sombra_dp: lo que el plan de B3 haría en este mismo estado (u_dp NaN si prefiere ir vacío)
+            o_dp = int(L["o_dp"][b])
+            pasos[-1].update(u_dp=float(U_NIVELES_ARR[o_dp]) if (cotizo and o_dp < N_NIVELES) else float("nan"),
+                             dp_prefiere_vacio=bool(cotizo and o_dp >= N_NIVELES),
+                             perdida_dp_usd=float(L["perdida_dp"][b]) if cotizo else float("nan"),
+                             v_dp_usd=float(L["v_dp"][b]))
+            if "v_critico" in L:
+                pasos[-1]["v_critico_usd"] = float(L["v_critico"][b])
         if cotizo:
             n_cot += 1
             niveles.append(o)
@@ -264,6 +321,11 @@ def _metricas_episodio(b, log, casa, sin_salida, duracion, ms, distance_arr) -> 
             break
     if not cerro:
         margen += PENALIZACION_USD
+    if pasos and "v_critico_usd" in pasos[0]:          # DRL con sombra_dp y crítico: lo que de verdad se ganó desde cada paso hasta el final
+        resto = 0.0 if cerro else PENALIZACION_USD
+        for p in reversed(pasos):
+            resto += p["reward_usd"]
+            p["retorno_real_usd"] = resto
     return dict(
         margen=margen, violacion=not cerro,
         frac_millas_cargadas=millas_carg / millas_tot if millas_tot > 0 else float("nan"),
@@ -305,8 +367,9 @@ class ContextoEval:
     """Datos, entorno y políticas comunes de una evaluación."""
 
     def __init__(self, agent, market, time_matrix, distance_arr, diesel_arr, num_nodes,
-                 avail_expected_arr, reward_global_p95, precio_drl: str = "aprendido"):
+                 avail_expected_arr, reward_global_p95, precio_drl: str = "aprendido", critic=None):
         self.agent = None if agent is None else agent.to(DEVICE).eval()
+        self.critic = None if critic is None else critic.to(DEVICE).eval()     # solo para comparar su V(s) con la de la DP (validate_pricing)
         self.market = market
         self.T = np.asarray(time_matrix, dtype=float)
         self.dist, self.diesel, self.N = distance_arr, diesel_arr, num_nodes
@@ -322,9 +385,11 @@ class ContextoEval:
             t0 = time.perf_counter()
             modelo = ModeloPronostico(cargar_o_ajustar_pronostico(market), market.tablas)
             prep = time.perf_counter() - t0
-            for clase in (PoliticaB2, PoliticaB3):
+            for clase in (PoliticaB2, PoliticaB3) + (VARIANTES_B3 if B3_VARIANTES else ()):
                 self.politicas[clase.nombre] = clase(market, self.T, distance_arr, diesel_arr, modelo, tiempo_prep=prep)
-        self.baselines = tuple(b for b in _BASELINES if b in self.politicas)
+        self.baselines = tuple(b for b in _BASELINES if b in self.politicas)           # los métodos de comparación
+        self.diagnosticos = tuple(b for b in _DIAGNOSTICOS if b in self.politicas)     # las variantes de B3 (config.B3_VARIANTES)
+        self.calculables = self.baselines + self.diagnosticos                         # lo que se calcula y se cachea sin el DRL
 
     def entradas(self, env) -> EntradasAgente:
         if self._entradas is None:
@@ -337,6 +402,8 @@ class ContextoEval:
             return PoliticaDRL(self, "drl")
         if nombre.startswith("DRL-dest+"):
             return PoliticaDRL(self, nombre.split("+", 1)[1])
+        if nombre == "B3-mundo":
+            return PoliticaBaselineMundo(self.politicas[nombre], nombre)
         return PoliticaBaseline(self.politicas[nombre], nombre)
 
 
@@ -492,7 +559,7 @@ def _firma_cache(ctx, *partes) -> str:
     h = hashlib.sha1(ctx.market.firma_params().encode())
     if "B3" in ctx.politicas:                                   # con la fuente "datos" no hay planes y la huella no los incluye
         h.update(ctx.politicas["B3"].firma_memoria().encode())   # lo que determina los planes de B2 y B3: el pronóstico y sus sorteos
-    h.update(repr((partes, _BASELINES, DEVICE.type, MAX_DURATION, REGLA_PRECIO_BASELINES, "escenarios en el dispositivo", "lote", "UB-IM",
+    h.update(repr((partes, _BASELINES, _DIAGNOSTICOS, DEVICE.type, MAX_DURATION, REGLA_PRECIO_BASELINES, "escenarios en el dispositivo", "lote", "UB-IM",
                    FIRMA_COMPETIDOR,
                    COTIZACIONES_MAX_POR_NODO, PENALIZACION_USD, REPOSICION_MAX_MILLAS, tuple(U_NIVELES_ARR))).encode())
     return h.hexdigest()
@@ -599,14 +666,14 @@ def _calentar(politica, env, casos) -> None:
 def _correr_baselines(ctx, casos, modo, nombres=None, verbose=True) -> dict:
     """{método: resultados del lote} de los baselines (todos, o solo los de `nombres`)."""
     out = {}
-    for nombre in ctx.baselines:
+    for nombre in ctx.calculables:
         if nombres is not None and nombre not in nombres:
             continue
         prep = getattr(ctx.politicas[nombre], "tiempo_prep", float("nan"))     # B2 y B3: ajustar el pronóstico (no entra en los ms por decisión)
         politica = ctx.politica(nombre)
         _calentar(politica, ctx.env, casos)
         t0 = time.perf_counter()
-        out[nombre] = ejecutar_lote(politica, ctx.env, casos.escenarios, casos.nodos, ctx.dist)
+        out[nombre] = ejecutar_lote(politica, ctx.env, casos.escenarios, casos.nodos, ctx.dist, progreso=nombre if verbose else None)
         evaluacion = time.perf_counter() - t0
         ctx.tiempos[nombre] = dict(t_prep_s=prep, t_eval_s=evaluacion)
         if verbose:
@@ -639,7 +706,7 @@ def _filas_baselines(ctx, casos, modo, cache_path, firma, verbose) -> pd.DataFra
         return pd.DataFrame(filas)
 
     def completar(df):
-        return _completar_con_baselines(df, baselines, ctx.baselines)
+        return _completar_con_baselines(df, baselines, ctx.calculables)
 
     return _filas_con_cache(cache_path, firma, baselines, verbose, completar)
 

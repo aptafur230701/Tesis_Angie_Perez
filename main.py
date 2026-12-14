@@ -82,6 +82,7 @@ from evaluation import (
     save_results, plot_diagnostics, plot_ppo_diagnostics,
 )
 from mercado.market_process import MarketProcess, asegurar_parametros
+from mercado.creencia import aplicar_creencia
 from mercado.fuente_generador import adjuntar_fuente, verificar_bancos
 from reglas_precio import REGLAS_ENTRENAMIENTO
 from registro_exploracion import guardar_registro
@@ -208,7 +209,7 @@ def _evaluate_and_report(
     distance_arr, diesel_arr, ep_rewards, ep_losses,
     train_time, summary_rows, cwd, label,
     avail_expected_arr=None, reward_global_p95=1.0, market_process=None,
-    semilla_eval=MARKET_SEED_EVAL, precio="aprendido",
+    semilla_eval=MARKET_SEED_EVAL, precio="aprendido", critic=None,
 ):
     """Evaluación en los escenarios de prueba + resumen + guardado de archivos.
 
@@ -268,7 +269,7 @@ def _evaluate_and_report(
     if precio == "aprendido":                         # con una regla fija no hay decisión de precio que validar
         from validate_pricing import validar_pricing
         validar_pricing(agent, NUM_NODES, time_matrix, distance_arr, diesel_arr,
-                        avail_expected_arr, reward_global_p95, market_process, cwd)
+                        avail_expected_arr, reward_global_p95, market_process, cwd, critic=critic)
 
     return sim_df
 
@@ -316,6 +317,9 @@ def _run_one_size(
     asegurar_parametros()
     market_process = MarketProcess(NUM_NODES)
     adjuntar_fuente(market_process)      # config.FUENTE_MERCADO: "generador" (bancos, por defecto) o "datos" (días reales)
+    # Creencia (config.CREENCIA): el planificador no conoce la aceptación del mundo, la estima con datos (mercado/creencia.py). Va antes
+    # de lo que depende de ella: las estadísticas del agente, las features P(ganar) del DRL y los planes de B2 y B3.
+    print(f"  {aplicar_creencia(market_process, output_dir=output_dir)}", flush=True)
     # Lo que el agente sabe del mercado (disponibilidad esperada, P95 del reward, estadísticas por lane, desviación del índice): con las
     # tablas del generador (config.TABLAS_MERCADO, o las de la fuente), las de sus días de referencia en vez de las de los días reales.
     avail_expected_arr, reward_global_p95 = market_process.tablas_del_agente(distance_arr, diesel_arr, avail_expected_arr,
@@ -413,6 +417,7 @@ def _entrenar_y_evaluar(NUM_NODES, cwd, EVAL_ONLY, USE_TRANSFER, EVAL_BEST_CHECK
         market_process=market_process,
         semilla_eval=MARKET_SEED_EVAL,
         precio=precio,
+        critic=critic,
     )
 
     print(f"\nDone! Checkpoint guardado en: {os.path.relpath(checkpoint_dir, cwd)}/am_checkpoint_{NUM_NODES}nodes.pt")
@@ -651,19 +656,20 @@ def _anunciar_tamano(i: int, node_sizes: list) -> None:
 
 
 def _baselines_de_un_tamano(num_nodes: int) -> None:
-    """SOLO_BASELINES=1, un tamaño: B1, B2, B3 y UB-IM al caché que lee la evaluación."""
+    """SOLO_BASELINES=1, un tamaño: B1, B2, B3, las variantes de diagnóstico de B3 (config.B3_VARIANTES) y UB-IM al caché que lee la evaluación."""
     print(f"\n{'='*60}\n  Baselines — {num_nodes} nodos\n{'='*60}", flush=True)
     t0 = time.time()
     time_matrix, _, _, distance_arr, diesel_arr, *_ = load_matrices(num_nodes)
     asegurar_parametros()
     market = MarketProcess(num_nodes)
     adjuntar_fuente(market)               # los baselines ven la misma fuente y las mismas tablas que la corrida
+    print(f"  {aplicar_creencia(market)}", flush=True)       # y la misma creencia (el caché la distingue: market.etiqueta_cache())
     df = calcular_baselines(market, time_matrix, distance_arr, diesel_arr, num_nodes, periodo="test",
                             cache_path=_cache_baselines(num_nodes, market), semilla_eval=MARKET_SEED_EVAL)
     print(f"\n  Margen medio (USD) en los escenarios de prueba, {num_nodes} nodos:")
     for metodo, margen in df.groupby("metodo", sort=False)["margen"].mean().items():
-        print(f"    {metodo:<6} {margen:8.1f}")
-    print(f"    UB-IM  {df['ub_im'].mean():8.1f}")
+        print(f"    {metodo:<14} {margen:8.1f}")
+    print(f"    {'UB-IM':<14} {df['ub_im'].mean():8.1f}")
     print(f"  Tiempo del tamaño: {(time.time() - t0) / 60:.1f} min → {_cache_baselines(num_nodes, market)}", flush=True)
 
 

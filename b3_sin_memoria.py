@@ -13,7 +13,8 @@ intervalo del 95 % (normal sobre la media pareada) y guarda los márgenes por es
 
 Uso (en el servidor, desde la raíz del proyecto; mismas variables de entorno que main.py):
     NODOS=20 python b3_sin_memoria.py
-    NODOS=20 CREENCIA=estimada:500 python b3_sin_memoria.py      # con la creencia con la que se corrió el experimento
+    NODOS=20 CREENCIA=mundo python b3_sin_memoria.py             # creencia = mundo (la referencia de resultados_20nodos: B3 = 2518)
+Sin CREENCIA usa la de la corrida (config.CREENCIA, por defecto estimada:500).
 Opcional: M_EVAL=50 para una prueba rápida con 50 escenarios (por defecto, los mismos 1000 de la evaluación).
 Máquina nueva: el script genera lo que falte, igual que main.py (`verificar_bancos`): el banco único de 194 nodos de entrenamiento
 y el de prueba (el de validación no se usa), y ajusta el pronóstico de B3 al banco de entrenamiento (se guarda en baselines/datos/,
@@ -33,6 +34,7 @@ import pandas as pd
 from config import MARKET_SEED_EVAL
 from problem_data import load_matrices
 from mercado.market_process import MarketProcess, asegurar_parametros
+from mercado.creencia import aplicar_creencia
 from mercado.fuente_generador import adjuntar_fuente, verificar_bancos
 from baselines.b2_b3_memoria import PoliticaB3
 from baselines.pronostico_mercado import TablerosPronostico
@@ -98,9 +100,7 @@ def main():
     verificar_bancos(N, periodos=("train", "test"), generar=os.environ.get("GENERAR_BANCOS", "1") != "0")
     market = MarketProcess(N)
     adjuntar_fuente(market)                                   # config.FUENTE_MERCADO / TABLAS_MERCADO, como main.py
-    if os.environ.get("CREENCIA"):                            # sin CREENCIA: el mundo (como la evaluación de resultados_20nodos)
-        from mercado.creencia import aplicar_creencia         # (solo existe si ese módulo está en el servidor)
-        print(aplicar_creencia(market, os.environ["CREENCIA"]), flush=True)
+    print(aplicar_creencia(market), flush=True)               # la creencia de la corrida (config.CREENCIA; CREENCIA=mundo la iguala al mundo)
     if market.fuente_tablas is None:
         raise SystemExit("B3 con pronóstico necesita las tablas del generador (TABLAS_MERCADO=generador y sus bancos).")
 

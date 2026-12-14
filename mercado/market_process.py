@@ -248,10 +248,12 @@ class MarketProcess:
         ltr_train = ltr_full[TRAIN_START:TRAIN_DAYS]
         self.ltr_ref = float(np.median(ltr_train[ltr_train > 0]))
         # Dos juegos de (a0, b, γ): el MUNDO (lo que sortea ganar, el precio del competidor y el reward) y la CREENCIA (lo que
-        # leen las features P_k, los planes de B2/B3 y la regla miope). Mientras no se fije, creencia = mundo.
+        # leen las features P_k, los planes de B2/B3 y la regla miope). Mientras no se fije, creencia = mundo (las corridas la fijan: mercado/creencia.py).
         self._mundo = (ACEPTACION_A0, ACEPTACION_B, ACEPTACION_GAMMA)       # validate_pricing.py lo cambia (propiedades)
         self._creencia = None
         self.ltr_hub = ltr_full[:, :n].astype(np.float64)                     # (D, N)
+        self.ltr_hub_todos = ltr_full.astype(np.float64)                      # (D, 194): los 194 hubs, igual para cualquier num_nodes
+                                                                              # (la creencia estimada no puede depender del tamaño)
         self.mean_rate = dias["mean"][:, :n, :n].astype(np.float64)    # (D, N, N) — tarifa media diaria
         self.count_loads = count_loads_full[:, :n, :n]                 # (D, N, N) — cargas publicadas
 
@@ -329,8 +331,8 @@ class MarketProcess:
     # ── Aceptación: el MUNDO (a0, b, γ) y la CREENCIA ──
     # El mundo manda en lo que ocurre: el sorteo de ganar, el precio del competidor y el reward (`tab["a0"]`, `"b"`, `"gamma"`). La
     # creencia es lo que sabe quien decide: las features P_k, los planes de B2/B3 y la regla miope
-    # (`tab["a0_creida"]`, `"b_creida"`, `"gamma_creida"`). Mientras no se fije (`fijar_creencia`), creencia = mundo: es el caso del
-    # entrenamiento. El barrido de sensibilidad fija la creencia en el caso base y cambia solo el mundo.
+    # (`tab["a0_creida"]`, `"b_creida"`, `"gamma_creida"`). Mientras no se fije (`fijar_creencia`), creencia = mundo (las corridas la fijan con
+    # mercado/creencia.py: estimada por defecto). El barrido de sensibilidad mantiene la creencia de la corrida y cambia solo el mundo.
     # Al cambiar cualquiera, las tablas que ya existen en un dispositivo se actualizan EN EL SITIO (fill_, copy_): un entorno
     # o un CUDA graph ya creado conserva las direcciones de memoria y ve el valor nuevo, sin quedarse con el viejo.
 
@@ -428,8 +430,10 @@ class MarketProcess:
         return self._indice_std_datos if self.fuente_tablas is None else self.tablas.indice_std
 
     def etiqueta_cache(self) -> str:
-        """Sufijo de los archivos que dependen de los escenarios y de las tablas (el caché de la evaluación): vacío con "datos"."""
-        return ("" if self.fuente is None else f"_esc-{self.fuente['regimen']}") + ("" if self.fuente_tablas is None else "_tablas-generador")
+        """Sufijo de los archivos que dependen de los escenarios, de las tablas y de la creencia (el caché de la evaluación): vacío con
+        "datos" y creencia = mundo. B2 y B3 planifican con la creencia, así que un caché de otra creencia no vale."""
+        creencia = "" if self._creencia is None else "_creencia-{:+.3f}_{:.3f}_{:.3f}".format(*self._creencia)
+        return ("" if self.fuente is None else f"_esc-{self.fuente['regimen']}") + ("" if self.fuente_tablas is None else "_tablas-generador") + creencia
 
     def tablas_del_agente(self, distance_arr, diesel_arr, avail_expected_arr, reward_global_p95) -> tuple:
         """(disponibilidad esperada (N, N) float32, P95 del reward) que entran al agente: los que se pasan (los de los días reales,

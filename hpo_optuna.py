@@ -255,6 +255,7 @@ def _leer_orden() -> dict:
 def _worker(args) -> None:
     """Carga datos una vez y entrena cada orden "entrenar" con los mismos RecursosEntrenamiento (entorno, validación,
     compilaciones y red), hasta "salir" o hasta que se cierre su entrada estándar."""
+    from mercado.creencia import aplicar_creencia
     from mercado.fuente_generador import adjuntar_fuente
     from mercado.market_process import MarketProcess
     from problem_data import load_matrices
@@ -264,6 +265,7 @@ def _worker(args) -> None:
     time_matrix, _, _, distance_arr, diesel_arr, _, avail_expected_arr, reward_global_p95 = load_matrices(args.num_nodes)
     market_process = MarketProcess(args.num_nodes)
     adjuntar_fuente(market_process)      # config.FUENTE_MERCADO: la misma fuente (y tablas) que main.py
+    print(aplicar_creencia(market_process), flush=True)   # y la misma creencia (las features P(ganar) del DRL dependen de ella)
     avail_expected_arr, reward_global_p95 = market_process.tablas_del_agente(distance_arr, diesel_arr, avail_expected_arr,
                                                                              reward_global_p95)
     est_lane = market_process.estadisticas_dow(distance_arr, diesel_arr)

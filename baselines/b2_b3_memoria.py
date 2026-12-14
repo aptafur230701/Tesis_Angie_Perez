@@ -47,6 +47,7 @@ class _ConPlan(_ConEstatico):
     cambió su casa. El estado se reinicia si cambia el tamaño del lote."""
     usa_mercado = True
     tipo = None                # "b2" | "b3": qué plan calcula `planes_de_episodios`
+    tablero_medio = False      # True: el plan se calcula sobre el tablero medio del pronóstico (solo la variante de diagnóstico de B3)
 
     def __init__(self, market, time_matrix, distance_arr, diesel_arr, modelo, S: int = None, semilla: int = None, tiempo_prep: float = 0.0):
         self._T_np, self._dist_np, self._diesel_np = time_matrix, distance_arr, diesel_arr
@@ -86,7 +87,7 @@ class _ConPlan(_ConEstatico):
             return
         # Todos los planes de este paso juntos: el pronóstico y la recursión corren en la GPU, por lotes.
         self.planes[idx] = planes_de_episodios(self.modelo, pe, self.market, obs.mercado, idx.tolist(), obs.casa[idx].tolist(),
-                                               self.S, self.semilla, tipo=self.tipo).to(est.device)
+                                               self.S, self.semilla, tipo=self.tipo, medio=self.tablero_medio).to(est.device)
         self.q_plan[idx], self.casa_plan[idx] = dia[idx], obs.casa[idx]
 
     def _V(self, obs: ObsLote, est: _Estatico, s: torch.Tensor) -> torch.Tensor:
@@ -139,6 +140,12 @@ class PoliticaB3(_ConPlan):
     """
     nombre = "B3"
     tipo = "b3"
+    rondas = _C            # cotizaciones que el plan de HOY cuenta en la visita (las variantes de diagnóstico la acortan)
+
+    def _continuacion(self, obs: ObsLote, est: _Estatico, t_r: torch.Tensor) -> torch.Tensor:
+        """(B, N) V(j, t_r + τ_ij): lo que vale llegar a cada destino j según el plan; 0 para casa."""
+        c = self._V(obs, est, est.franja(t_r[:, None] + est.T[obs.nodo]))
+        return torch.where(est.jj[None, :] == obs.casa[:, None], torch.zeros_like(c), c)
 
     def _resolver(self, obs: ObsLote, est: _Estatico) -> tuple:
         """(v_cot, e1, Q) de la decisión AHORA (r = 0) para cada destino: el valor de la mejor cotización v_cot (B, N)
@@ -151,23 +158,17 @@ class PoliticaB3(_ConPlan):
         cotiza = obs.opciones[..., :N_NIVELES].any(dim=-1)
         vacia = obs.opciones[..., _VACIO]
         es_i = est.jj[None, :] == i[:, None]
-        es_h = est.jj[None, :] == h[:, None]
-        T_i = est.T[i]                                                         # (B, N)
-
-        def cont(t_r):
-            """(B, N) V(j, t_r + τ_ij); 0 para casa."""
-            c = self._V(obs, est, est.franja(t_r[:, None] + T_i))
-            return torch.where(es_h, torch.zeros_like(c), c)
 
         quedan = _C - obs.n_rech
+        R = min(_C, int(self.rondas))
         B_ = torch.full((obs.B,), -_INF, dtype=torch.float64, device=est.device)
-        for r in range(_C, -1, -1):
+        for r in range(R, -1, -1):
             t_r = t + r * COTIZACION_HORAS
-            c_r = cont(t_r)
+            c_r = self._continuacion(obs, est, t_r)
             e1 = torch.where(vacia, r0 + c_r, torch.full_like(c_r, -_INF))
             # Como la máscara del entorno: lejos de casa se cotiza solo si, al perder, todavía se puede volver.
             a_tiempo = (i == h) | (t_r + COTIZACION_HORAS + est.T[i, h] <= MAX_DURATION)
-            permitido = cotiza & a_tiempo[:, None] & (obs.intentos > r) & (r < quedan)[:, None] & ~es_i
+            permitido = cotiza & a_tiempo[:, None] & (obs.intentos > r) & (r < quedan)[:, None] & ~es_i & (r < R)
             Q = torch.where(permitido[..., None], P * (r_k + c_r[..., None]) + (1.0 - P) * B_[:, None, None],
                             torch.full_like(r_k, -_INF))
             v_cot = Q.amax(dim=-1)
@@ -184,11 +185,11 @@ class PoliticaB3(_ConPlan):
         o = torch.where(v_cot[b, a] >= e1[b, a], Q[b, a].argmax(dim=-1), torch.full_like(a, _VACIO))
         return a, o
 
-    def precio_en(self, obs: ObsLote, j: torch.Tensor, activo=None) -> torch.Tensor:
-        """Opción de B3 para un destino FIJADO desde afuera (comparación "rutas del DRL + precio del plan"; `activo` es para planificar
-        únicamente las filas que siguen en curso): con el mismo máximo de `decidir` pero restringido a j. El valor de lo que pasa
-        después de un rechazo (B_1) sigue siendo libre: se puede cambiar de destino. El nivel de precio que maximiza el valor, o VACÍO si
-        gana la jugada sin carga (la regla miope si el plan no ve ninguna jugada en j)."""
+    def _opcion_y_valores_en(self, obs: ObsLote, j: torch.Tensor, activo=None) -> tuple:
+        """(o, valores, v_estado) para un destino j fijado desde afuera: la opción `o` de `precio_en` (B,), el valor que el plan da a cada
+        opción de j, `valores` (B, K+1) float64 (los K niveles y VACÍO; −inf si el plan no la permite), y `v_estado` (B,) float64, lo que
+        el plan vale en este estado con la mejor jugada hacia cualquier destino (B_0: el resto del ciclo, incluida la cotización de ahora;
+        PENALIZACION_USD si no ve ninguna jugada)."""
         self._planificar(obs, activo)
         est = self._est(obs.nodo.device)
         v_cot, e1, Q = self._resolver(obs, est)
@@ -196,4 +197,79 @@ class PoliticaB3(_ConPlan):
         vc, ve = v_cot[b, j], e1[b, j]
         o = torch.where(vc >= ve, Q[b, j].argmax(dim=-1), torch.full_like(j, _VACIO))
         sin_jugada = ~torch.isfinite(torch.maximum(vc, ve))
-        return torch.where(sin_jugada, cotizar_regla(obs, j, est, "miope"), o)
+        o = torch.where(sin_jugada, cotizar_regla(obs, j, est, "miope"), o)
+        v_estado = torch.where(obs.mascara, torch.maximum(v_cot, e1), torch.full_like(e1, -_INF)).amax(dim=1)
+        v_estado = torch.where(torch.isfinite(v_estado), v_estado, torch.full_like(v_estado, PENALIZACION_USD))
+        return o, torch.cat([Q[b, j], ve[:, None]], dim=-1), v_estado
+
+    def precio_en(self, obs: ObsLote, j: torch.Tensor, activo=None) -> torch.Tensor:
+        """Opción de B3 para un destino FIJADO desde afuera (comparación "rutas del DRL + precio del plan"; `activo` es para planificar
+        únicamente las filas que siguen en curso): con el mismo máximo de `decidir` pero restringido a j. El valor de lo que pasa
+        después de un rechazo (B_1) sigue siendo libre: se puede cambiar de destino. El nivel de precio que maximiza el valor, o VACÍO si
+        gana la jugada sin carga (la regla miope si el plan no ve ninguna jugada en j)."""
+        return self._opcion_y_valores_en(obs, j, activo)[0]
+
+    def precio_y_perdida_en(self, obs: ObsLote, j: torch.Tensor, o_ref: torch.Tensor, activo=None) -> tuple:
+        """(o, perdida, v_estado) en el destino j: `o` es la opción del plan (`precio_en`), `perdida` (B,) float64 los USD que el plan cree
+        perder por tomar la opción `o_ref` (la del DRL) en vez de `o`: valor de la mejor opción − valor de `o_ref`, ambos según el plan
+        (con la aceptación creída; incluye lo que vale lo que viene después), y `v_estado` (B,) lo que el plan vale en este estado
+        (`_opcion_y_valores_en`). NaN en la pérdida si el plan no permite `o_ref`. No cambia nada del episodio."""
+        o, valores, v_estado = self._opcion_y_valores_en(obs, j, activo)
+        mejor = valores.amax(dim=-1)
+        ref = valores.gather(1, o_ref.long()[:, None])[:, 0]
+        perdida = torch.where(torch.isfinite(ref) & torch.isfinite(mejor), mejor - ref, torch.full_like(ref, float("nan")))
+        return o, perdida, v_estado
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Variantes de diagnóstico de B3
+# ═════════════════════════════════════════════════════════════════════════════
+# Cada una quita (o cambia) UNA pieza de B3 para medir cuánto aporta: comparadas con B3, con B2 y con el DRL dicen de dónde sale la
+# diferencia. Corren con los mismos escenarios y el mismo pronóstico que B3; no son métodos de comparación (la evaluación las
+# reporta aparte).
+
+class PoliticaB3UnaCot(PoliticaB3):
+    """B3-1cot: B3 que valora cada cotización como si fuera la última de la visita: si la pierden, el plan de hoy supone que se
+    sale vacío (no cuenta el valor de volver a cotizar). El futuro (V) sí es el del plan completo. Mide el valor del reintento en el
+    precio de hoy; al reintentar de verdad, cada rechazo vuelve a decidir con este mismo criterio."""
+    nombre = "B3-1cot"
+    rondas = 1
+
+
+class PoliticaB3TableroMedio(PoliticaB3):
+    """B3-tablero-medio: B3 cuyo futuro (V) se planea sobre el tablero MEDIO del pronóstico y no sobre sus S sorteos. La aceptación y
+    los reintentos siguen siendo estocásticos; lo que se quita es el promedio sobre escenarios del mercado futuro (con las cargas
+    redondeadas, ver `plan_episodio._tablero_medio`). Frente a B3 mide cuánto del margen viene de valorar el futuro sobre muchos
+    escenarios; el tablero de hoy y las cotizaciones de hoy son los observados, igual que en B3."""
+    nombre = "B3-tablero-medio"
+    tablero_medio = True
+
+    def firma_memoria(self) -> str:
+        return hashlib.sha1((super().firma_memoria() + "|tablero-medio").encode()).hexdigest()
+
+
+class _MercadoMundo:
+    """Vista del mercado cuya creencia sobre la aceptación es la del MUNDO. Solo para B3-mundo."""
+
+    def __init__(self, market):
+        self._m = market
+
+    def __getattr__(self, nombre):
+        return getattr(self._m, nombre)
+
+    a0_creida = property(lambda s: s._m.a0)
+    b_creida = property(lambda s: s._m.b)
+    gamma_creida = property(lambda s: s._m.gamma)
+
+
+class PoliticaB3Mundo(PoliticaB3):
+    """B3-mundo: B3 que planifica con la aceptación VERDADERA (a0, b, γ del mundo) aunque la corrida use una creencia imperfecta.
+    Es una referencia, no un método aplicable: la evaluación le pasa la ubicación y la pendiente del mundo (`PoliticaBaselineMundo`).
+    Frente a B3 mide lo que cuesta la creencia imperfecta; con CREENCIA=mundo coincide con B3."""
+    nombre = "B3-mundo"
+
+    def __init__(self, market, *args, **kwargs):
+        super().__init__(_MercadoMundo(market), *args, **kwargs)
+
+
+VARIANTES_B3 = (PoliticaB3UnaCot, PoliticaB3TableroMedio, PoliticaB3Mundo)

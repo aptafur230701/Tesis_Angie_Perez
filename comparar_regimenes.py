@@ -119,6 +119,7 @@ def comparar(agent, market, num_nodes, time_matrix, distance_arr, diesel_arr, av
     ruta_cache: función (num_nodes, market, periodo) → ruta del caché de B1-B3 y UB-IM, o None para no usar caché.
     Deja `market` con la última condición adjunta."""
     import evaluation as ev
+    from mercado.creencia import aplicar_creencia
     from mercado.fuente_generador import adjuntar_fuente
     for c in condiciones:
         if c not in CONDICIONES:
@@ -132,6 +133,7 @@ def comparar(agent, market, num_nodes, time_matrix, distance_arr, diesel_arr, av
         if ref is not None:
             market.fuente_tablas["ref"] = ref                    # los mismos días de referencia: se leen del banco una sola vez
         if del_agente is None:
+            print(f"  {aplicar_creencia(market)}", flush=True)     # la creencia con la que se entrenó: una vez, con el banco ya adjunto
             del_agente = market.tablas_del_agente(distance_arr, diesel_arr, avail_expected_arr, reward_global_p95)
             ref = market.fuente_tablas["ref"]
         avail, p95 = del_agente

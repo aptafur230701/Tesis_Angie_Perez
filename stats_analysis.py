@@ -24,7 +24,8 @@ from config import BOOTSTRAP_B, BOOTSTRAP_SEED
 
 REFERENCIA = "DRL"
 BASELINES = ("B1", "B2", "B3")
-FAMILIAS = {"ruteo": BASELINES}
+DIAGNOSTICOS_B3 = ("B3-1cot", "B3-tablero-medio", "B3-mundo")   # = nombres de baselines.b2_b3_memoria.VARIANTES_B3
+FAMILIAS = {"ruteo": BASELINES, "diagnostico_b3": DIAGNOSTICOS_B3}   # una familia sin métodos presentes no produce filas
 
 
 def gap_pct(ub, x) -> float:

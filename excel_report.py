@@ -381,7 +381,8 @@ _COMO_LEER_COMPARACION = (
     "diferencia media. p-valor: probabilidad de ver una diferencia así si en realidad no hubiera ninguna (prueba de "
     "Wilcoxon, ajustada por comparaciones múltiples con Holm); por debajo de 0.05 la diferencia es significativa.")
 
-_PREGUNTA = {"ruteo": "DRL frente a los métodos de comparación"}
+_PREGUNTA = {"ruteo": "DRL frente a los métodos de comparación",
+             "diagnostico_b3": "DRL frente a las variantes de diagnóstico de B3 (no son métodos de comparación)"}
 
 
 def escribir_comparacion(excel_path: str, pareada: pd.DataFrame) -> None:

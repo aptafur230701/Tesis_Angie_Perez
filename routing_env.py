@@ -502,7 +502,7 @@ class VectorRoutingEnv:
     @property
     def ubicacion(self) -> torch.Tensor:
         """(B,) ubicación a de la CREENCIA sobre la aceptación en el nodo actual (LTR* del día de llegada): lo que leen las
-        features del agente y las políticas. Con creencia = mundo (el entrenamiento) es la a verdadera."""
+        features del agente y las políticas. Es la de la creencia de la corrida (config.CREENCIA), no la verdadera: esa es `ubicacion_real`."""
         return self._a
 
     @property

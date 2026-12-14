@@ -16,10 +16,19 @@ en la GPU), así que el margen es el mismo de la evaluación.
       miope y (ii) el precio óptimo del plan de B3 (diagnóstico "DRL-dest+dp"; solo con la fuente "generador", donde B3 corre). Si
       DRL-dest+dp supera al DRL, el precio del DRL tiene margen; si no, la brecha con B3 está en el ruteo.
 
+  (d) El precio del plan de B3 en los mismos estados (`precio_drl_vs_dp`; solo donde corre B3). En cada cotización del DRL, sin
+      cambiarla, se consulta al plan: el nivel que cotizaría (u_dp) y cuánto cree perder con el nivel del DRL (perdida_dp_usd:
+      valor de su mejor opción − valor de la del DRL, con la aceptación creída). Resume el total, los quintiles de LTR y los rechazos
+      previos. Cuesta una pasada más de B3 sobre las rutas del DRL.
+
+  (e) El valor del resto del ciclo (`valor_critico_vs_dp`; solo donde corre B3 y con el crítico del checkpoint). En los estados en que el
+      DRL cotiza se compara lo que vale el resto del ciclo según el crítico del DRL, según el plan de B3 y lo que el DRL ganó de verdad
+      desde ahí. Dice si el DRL valora bien el futuro y en qué momentos del ciclo se aparta del plan.
+
   Barrido de sensibilidad de la aceptación (`barrido_aceptacion`, aparte: `--barrido`). Los parámetros a0, b y γ son
       supuestos, así que se evalúa la política YA ENTRENADA y los baselines en otros mundos de aceptación, sin reentrenar.
-      Solo cambia el mundo (sorteo de ganar, precio del competidor, reward); la creencia queda fija en el caso base, así
-      que el DRL, B1, B2 y B3 deciden con lo que sabían al entrenar (B2 y B3 planifican con la creencia del caso base).
+      Solo cambia el mundo (sorteo de ganar, precio del competidor, reward); la creencia queda fija en la de la corrida
+      (config.CREENCIA), así que el DRL, B1, B2 y B3 deciden con lo que sabían al entrenar (B2 y B3 planifican con esa creencia).
       Rejilla: el caso base, una variable a la vez alrededor de él (VARIACIONES) y unas esquinas (ESQUINAS). Por celda
       y método: margen, fracción de millas cargadas, tasa de aceptación y fracción de cotizaciones en p90 (si a0 sube, el
       tope p90 puede limitar la política); y la brecha pareada del DRL frente a B3.
@@ -29,6 +38,8 @@ Cuánto aporta aprender el precio (DRL entrenado con cada regla) es la ablación
 Salidas: <output_dir>/pricing_val/tables/*.csv y <output_dir>/pricing_val/figures/*.png
   (a)    : cotizaciones_drl, nivel_por_quintil, spearman_nivel
   (c)    : headroom_precio
+  (d)    : precio_drl_vs_dp (y u_dp, dp_prefiere_vacio, perdida_dp_usd en cotizaciones_drl)
+  (e)    : valor_critico_vs_dp (y v_critico_usd, v_dp_usd, retorno_real_usd en cotizaciones_drl)
   barrido: barrido_aceptacion, barrido_brecha_drl_b3
 (output_dir por defecto results/<N>nodes). main.py corre (a) y (c) al final de cada tamaño
 (`validar_pricing`); el barrido no lo corre main.py. No escribe en el Excel de resultados.
@@ -99,15 +110,19 @@ def _cotizaciones(res: list, casos, modo: str, metodo: str) -> list:
                 frac_tiempo_restante=max(0.0, 1.0 - p["horas_transcurridas"] / MAX_DURATION),
                 indice_origen=p["indice_origen"], indice_destino=p["indice_destino"],
                 rechazos_previos=p["rechazos_previos"], gano=p["accion"] == "cotiza y gana",
+                **{k: p[k] for k in ("u_dp", "dp_prefiere_vacio", "perdida_dp_usd", "v_dp_usd", "v_critico_usd", "retorno_real_usd")
+                   if k in p},    # solo con sombra_dp (los dos últimos, además, con el crítico)
             ))
     return filas
 
 
-def _correr(ctx, casos, metodos, modo="simulado", registrar_metodos=()) -> tuple:
-    """Margen por (escenario, método) y las cotizaciones de `registrar_metodos`, con el arnés de la evaluación."""
+def _correr(ctx, casos, metodos, modo="simulado", registrar_metodos=(), sombra_dp=False) -> tuple:
+    """Margen por (escenario, método) y las cotizaciones de `registrar_metodos`, con el arnés de la evaluación.
+    sombra_dp: el método "DRL" registra además, en cada cotización, lo que el plan de B3 cotizaría en ese mismo estado."""
     filas, cot = [], []
     for nombre in metodos:
-        res = ev.ejecutar_lote(ctx.politica(nombre), ctx.env, casos.escenarios, casos.nodos, ctx.dist)
+        politica = ev.PoliticaDRL(ctx, "drl", sombra_dp=True) if (sombra_dp and nombre == "DRL") else ctx.politica(nombre)
+        res = ev.ejecutar_lote(politica, ctx.env, casos.escenarios, casos.nodos, ctx.dist, progreso=nombre)
         for m, r in enumerate(res):
             filas.append(dict(modo=modo, escenario=m, dia_abs=int(casos.dia0[m]), metodo=nombre,
                               margen=r["margen"], violacion=r["violacion"], n_cotizaciones=r["n_cotizaciones"],
@@ -146,6 +161,38 @@ def headroom_precio(marg: pd.DataFrame, B: int = 2000, semilla: int = 20261127) 
     return pd.DataFrame(filas)
 
 
+def valor_critico_vs_dp(cot: pd.DataFrame) -> pd.DataFrame:
+    """Lo que vale el resto del ciclo en los estados en que el DRL cotiza, según tres fuentes: el crítico del DRL (`v_critico_usd`), el plan
+    de B3 (`v_dp_usd`, con la aceptación creída) y lo que el DRL ganó de verdad desde ahí hasta el final del ciclo (`retorno_real_usd`).
+    Todo en USD de margen restante, medido ANTES de decidir (incluye la cotización de ese momento).
+
+    Cómo se lee:
+      · sesgo_critico = V_crítico − real: el crítico estima el valor del DRL sobre su propia política, así que debería ser ≈ 0; si no, el
+        DRL valora mal el futuro (y su política se apoya en eso). corr_critico_real y rmse_critico dicen cuánto acierta estado por estado.
+      · dp_menos_critico = V_DP − V_crítico: cuánto más cree el plan que se puede ganar desde ese mismo estado que lo que el DRL espera
+        ganar. Es la brecha de valor entre B3 y el DRL, sobre los estados que visita el DRL; mezcla política y error de modelo del plan.
+      · sesgo_dp = V_DP − real: el plan valora con su creencia, y desde estados del DRL (no suyos), así que es optimista si el DRL deja valor.
+    Filas: el total, los quintiles de tiempo restante del ciclo (1 = al inicio, 5 = al final) y los rechazos previos en la visita
+    (0, 1, 2, 3 o más). Se necesita el crítico del DRL en el contexto (columna v_critico_usd)."""
+    d = cot.dropna(subset=["v_critico_usd", "v_dp_usd", "retorno_real_usd"])
+
+    def fila(g, grupo, valor):
+        e_c, e_d = g["v_critico_usd"] - g["retorno_real_usd"], g["v_dp_usd"] - g["retorno_real_usd"]
+        corr = lambda x: float(np.corrcoef(g[x], g["retorno_real_usd"])[0, 1]) if len(g) > 2 and g[x].nunique() > 1 else np.nan
+        return dict(grupo=grupo, valor=valor, n=len(g), v_critico=g["v_critico_usd"].mean(), v_dp=g["v_dp_usd"].mean(),
+                    real=g["retorno_real_usd"].mean(), sesgo_critico=e_c.mean(), rmse_critico=float(np.sqrt((e_c ** 2).mean())),
+                    sesgo_dp=e_d.mean(), rmse_dp=float(np.sqrt((e_d ** 2).mean())), dp_menos_critico=(g["v_dp_usd"] - g["v_critico_usd"]).mean(),
+                    corr_critico_real=corr("v_critico_usd"), corr_dp_real=corr("v_dp_usd"))
+    if d.empty:
+        return pd.DataFrame()
+    filas = [fila(d, "total", "")]
+    if d["frac_tiempo_restante"].nunique() >= 2:
+        q = pd.qcut(d["frac_tiempo_restante"].rank(method="first", ascending=False), min(N_QUINTILES, d["frac_tiempo_restante"].nunique()), labels=False)
+        filas += [fila(g, "quintil_tiempo", int(b) + 1) for b, g in d.groupby(q)]
+    filas += [fila(g, "rechazos_previos", int(r)) for r, g in d.groupby(d["rechazos_previos"].clip(upper=3))]
+    return pd.DataFrame(filas)
+
+
 def niveles_por_estado(cot: pd.DataFrame) -> tuple:
     """(tabla por quintil, tabla de Spearman) del nivel cotizado según cada variable de estado."""
     variables = ("ltr", "a", "frac_tiempo_restante", "indice_origen", "indice_destino")
@@ -161,6 +208,35 @@ def niveles_por_estado(cot: pd.DataFrame) -> tuple:
         r, p = spearmanr(d[v], d["nivel"])
         rho.append(dict(variable=v, n=len(d), spearman_nivel=float(r), p=float(p)))
     return pd.DataFrame(por_q), pd.DataFrame(rho)
+
+
+def precio_drl_vs_dp(cot: pd.DataFrame, n_escenarios: int) -> pd.DataFrame:
+    """El precio del DRL frente al del plan de B3 en los MISMOS estados: cada cotización del DRL trae `u_dp` (el nivel que cotizaría el
+    plan en ese estado y destino; NaN si prefiere ir vacío) y `perdida_dp_usd` (cuánto cree el plan que se pierde con el nivel del DRL:
+    valor de su mejor opción − valor de la del DRL, con la aceptación creída y lo que vale el resto del ciclo).
+
+    cot: cotizaciones del DRL con sombra_dp (columnas u, u_dp, dp_prefiere_vacio, perdida_dp_usd, ltr, rechazos_previos).
+    Filas: el total, los quintiles de LTR y los rechazos previos en la visita (0, 1, 2, 3 o más). u_drl y u_dp son medias sobre las
+    cotizaciones en que el plan sí cotiza; perdida_usd_por_ciclo = suma de pérdidas / escenarios (es el tamaño del margen que el plan ve
+    en el precio, no un margen medido: el medido es DRL-dest+dp − DRL, en headroom_precio)."""
+    cot = cot.assign(dp_prefiere_vacio=cot["dp_prefiere_vacio"].astype(float))     # bool/NaN mezclados al unir los métodos
+
+    def fila(g, grupo, valor):
+        v = g[g["u_dp"].notna()]
+        return dict(grupo=grupo, valor=valor, n=len(g), u_drl=v["u"].mean(), u_dp=v["u_dp"].mean(),
+                    dp_menos_drl=(v["u_dp"] - v["u"]).mean(), frac_igual=(v["u_dp"] == v["u"]).mean(),
+                    frac_dp_mas_alto=(v["u_dp"] > v["u"]).mean(), frac_dp_mas_bajo=(v["u_dp"] < v["u"]).mean(),
+                    frac_dp_vacio=g["dp_prefiere_vacio"].mean(), perdida_media_usd=g["perdida_dp_usd"].mean(),
+                    perdida_p90_usd=g["perdida_dp_usd"].quantile(0.9), perdida_usd_por_ciclo=g["perdida_dp_usd"].sum() / max(n_escenarios, 1))
+    filas = [fila(cot, "total", "")]
+    v = cot[cot["u_dp"].notna()]
+    if v["ltr"].nunique() > 1 and v["u_dp"].nunique() > 1:
+        filas[0].update(spearman_ltr_drl=float(spearmanr(v["ltr"], v["u"])[0]), spearman_ltr_dp=float(spearmanr(v["ltr"], v["u_dp"])[0]))
+    if cot["ltr"].nunique() >= 2:
+        q = pd.qcut(cot["ltr"].rank(method="first"), min(N_QUINTILES, cot["ltr"].nunique()), labels=False)
+        filas += [fila(g, "quintil_ltr", int(b) + 1) for b, g in cot.groupby(q)]
+    filas += [fila(g, "rechazos_previos", int(r)) for r, g in cot.groupby(cot["rechazos_previos"].clip(upper=3))]
+    return pd.DataFrame(filas)
 
 
 def resumen_por_metodo(df: pd.DataFrame) -> pd.DataFrame:
@@ -215,19 +291,21 @@ def _figuras(cot, por_q, fig_dir):
 
 
 def validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out,
-                    M=MARKET_M_EVAL_WORLDS) -> dict:
-    """Corre (a) y (c) con `agent` y escribe <out>/pricing_val/{tables,figures}. Devuelve las tablas."""
+                    M=MARKET_M_EVAL_WORLDS, critic=None) -> dict:
+    """Corre (a), (c) y (d) con `agent` y escribe <out>/pricing_val/{tables,figures}. Devuelve las tablas. Con `critic` (el del checkpoint)
+    y B3, agrega (e): el valor del resto del ciclo según el crítico, el plan de B3 y lo ganado de verdad (`valor_critico_vs_dp`)."""
     tab_dir, fig_dir = (os.path.join(out, "pricing_val", d) for d in ("tables", "figures"))
     os.makedirs(tab_dir, exist_ok=True)
     os.makedirs(fig_dir, exist_ok=True)
     casos = _casos_de_prueba(n, M, market)
     print(f"\n--- Validación del precio ({n} nodos, {M} escenarios de prueba, semilla PRICING_VAL_SEED) ---")
 
-    ctx = ev.ContextoEval(agent, market, tm, dist, diesel, n, avail, p95)
+    ctx = ev.ContextoEval(agent, market, tm, dist, diesel, n, avail, p95, critic=critic)
     metodos = ("DRL", "DRL-dest+miope") + (("DRL-dest+dp",) if "B3" in ctx.politicas else ())   # dp: solo donde corre B3
     if "B3" not in ctx.politicas:
         print("  (sin B3 con la fuente \"datos\": no se calcula DRL-dest+dp)")
-    marg_sim, cot = _correr(ctx, casos, metodos, registrar_metodos=metodos)
+    con_b3 = "B3" in ctx.politicas
+    marg_sim, cot = _correr(ctx, casos, metodos, registrar_metodos=metodos, sombra_dp=con_b3)
 
     # (a) nivel cotizado por el DRL según el estado
     cot_sim = cot[cot["metodo"] == "DRL"]
@@ -238,6 +316,14 @@ def validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out,
 
     tablas = {"cotizaciones_drl": cot_sim.drop(columns=["modo", "metodo", "dia_abs"]),
               "nivel_por_quintil": por_q, "spearman_nivel": rho, "headroom_precio": head}
+    # (d) el precio del plan de B3 en los mismos estados que cotiza el DRL
+    if con_b3 and "u_dp" in cot_sim:
+        tablas["precio_drl_vs_dp"] = precio_drl_vs_dp(cot_sim, casos.M)
+    # (e) el valor del resto del ciclo: crítico del DRL vs plan de B3 vs lo ganado de verdad
+    if con_b3 and "v_critico_usd" in cot_sim:
+        vcv = valor_critico_vs_dp(cot_sim)
+        if len(vcv):
+            tablas["valor_critico_vs_dp"] = vcv
     for nombre, t in tablas.items():
         t.to_csv(os.path.join(tab_dir, f"{nombre}.csv"), index=False)
     if len(cot_sim):
@@ -246,6 +332,12 @@ def validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out,
     with pd.option_context("display.width", 160, "display.max_columns", 20):
         print("\nNivel cotizado por el DRL vs estado (Spearman):\n", rho.to_string(index=False))
         print("\nMargen de mejora del precio a ruta fija (USD/ciclo; A − B):\n", head.to_string(index=False))
+        if "precio_drl_vs_dp" in tablas:
+            print("\nPrecio del DRL vs el del plan de B3 en los mismos estados (u = percentil cotizado; pérdida = lo que el plan cree "
+                  "perder con el nivel del DRL):\n", tablas["precio_drl_vs_dp"].round(3).to_string(index=False))
+        if "valor_critico_vs_dp" in tablas:
+            print("\nValor del resto del ciclo (USD) en los estados en que el DRL cotiza: crítico del DRL, plan de B3 y lo ganado de verdad:\n",
+                  tablas["valor_critico_vs_dp"].round(2).to_string(index=False))
     print(f"\nTablas → {tab_dir}\nFiguras → {fig_dir}")
     return tablas
 
@@ -261,21 +353,22 @@ def _casos_de_prueba(n: int, M: int, market):
 def barrido_aceptacion(agent, n, tm, dist, diesel, avail, p95, market, out,
                        M=MARKET_M_EVAL_WORLDS, celdas: list = None) -> dict:
     """Sensibilidad a la aceptación: la política entrenada y los baselines, sin reentrenar, en cada mundo de `celdas`
-    (por defecto `celdas_barrido()`). La creencia queda fija en CASO_BASE y solo cambia el mundo, así que los planes de B2 y B3
-    son los del caso base. Escribe <out>/pricing_val/tables/{barrido_aceptacion, barrido_brecha_drl_b3}.csv y los
-    devuelve. Al terminar el mercado queda con el mundo que tenía y la creencia suelta (creencia = mundo)."""
+    (por defecto `celdas_barrido()`). La creencia queda fija en la que tiene `market` al entrar (la de la corrida) y solo cambia el
+    mundo, así que los planes de B2 y B3 son los de siempre. Escribe <out>/pricing_val/tables/{barrido_aceptacion,
+    barrido_brecha_drl_b3}.csv y los devuelve. Al terminar el mercado queda con el mundo y la creencia que tenía."""
     celdas = celdas_barrido() if celdas is None else celdas
     tab_dir = os.path.join(out, "pricing_val", "tables")
     os.makedirs(tab_dir, exist_ok=True)
     mundo = (market.a0, market.b, market.gamma)
+    creencia = market.creencia              # la de la corrida; se fija (con creencia = mundo, el mundo cambia y ella no)
     filas, brechas = [], []
     try:
-        market.fijar_creencia(*CASO_BASE)
+        market.fijar_creencia(*creencia)
         ctx = ev.ContextoEval(agent, market, tm, dist, diesel, n, avail, p95)   # el pronóstico de B2 y B3: una vez
         casos = _casos_de_prueba(n, M, market)
         metodos = ("DRL",) + ctx.baselines
         print(f"\n--- Barrido de sensibilidad de la aceptación ({n} nodos, {M} escenarios, {len(celdas)} celdas; "
-              f"creencia fija en el caso base) ---")
+              f"creencia fija en la de la corrida) ---")
         for c in celdas:
             market.a0, market.b, market.gamma = c["a0"], c["b"], c["gamma"]
             marg, _ = _correr(ctx, casos, metodos)
@@ -292,7 +385,7 @@ def barrido_aceptacion(agent, n, tm, dist, diesel, avail, p95, market, out,
                   f"{de.loc['DRL', 'margen_medio']:,.0f} USD, DRL − B3 {brechas[-1]['dif_media_usd']:,.0f} USD, "
                   f"cotizaciones en p90 {de.loc['DRL', 'frac_cot_p90']:.0%}", flush=True)
     finally:
-        market.soltar_creencia()
+        market.fijar_creencia(*creencia)
         market.a0, market.b, market.gamma = mundo
     tablas = {"barrido_aceptacion": pd.concat(filas, ignore_index=True),
               "barrido_brecha_drl_b3": pd.DataFrame(brechas)}
@@ -309,7 +402,7 @@ def main():
     ap.add_argument("--output-dir", help="default: results/<N>nodes")
     ap.add_argument("--quick", action="store_true", help="pocos escenarios (prueba rápida)")
     ap.add_argument("--barrido", action="store_true",
-                    help="barrido de sensibilidad de la aceptación (cambia solo el mundo; creencia fija en el caso base)")
+                    help="barrido de sensibilidad de la aceptación (cambia solo el mundo; creencia fija en la de la corrida)")
     args = ap.parse_args()
     n = args.num_nodes
     cwd = os.path.dirname(os.path.abspath(__file__))
@@ -321,15 +414,18 @@ def main():
     market = MarketProcess(n)
     from mercado.fuente_generador import adjuntar_fuente
     adjuntar_fuente(market)                          # config.FUENTE_MERCADO / TABLAS_MERCADO, como main.py
+    from mercado.creencia import aplicar_creencia
+    print(aplicar_creencia(market))                  # la misma creencia (config.CREENCIA) con la que se entrenó el checkpoint
     avail, p95 = market.tablas_del_agente(dist, diesel, avail, p95)
-    agent, _ = load_checkpoint_compatible(ckpt, n, AM_D_H, AM_N_HEADS, AM_N_LAYERS, AM_D_FF, verbose=False)
+    agent, critic = load_checkpoint_compatible(ckpt, n, AM_D_H, AM_N_HEADS, AM_N_LAYERS, AM_D_FF, verbose=False)
     agent.eval()
+    critic.eval()
     print(f"Checkpoint: {ckpt}")
     M = 28 if args.quick else MARKET_M_EVAL_WORLDS
     if args.barrido:
         barrido_aceptacion(agent, n, tm, dist, diesel, avail, p95, market, out, M=M)
         return
-    validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out, M=M)
+    validar_pricing(agent, n, tm, dist, diesel, avail, p95, market, out, M=M, critic=critic)
 
 
 if __name__ == "__main__":
