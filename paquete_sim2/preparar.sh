@@ -7,7 +7,8 @@
 # Crea FUERA del clon, en la carpeta hermana "sim2_trabajo" (o en TRABAJO=/otra/ruta):
 #   repo_sim2/      codigo de fb5884d con sim2.patch aplicado (sin .git y sin paquete_sim2)
 #   repo_sim2_200/  copia de la anterior con la red de 200 hubs (hacer_200.py)
-#   paquete_sim2/   scripts del tutor, sin modificar: desde esa carpeta se lanza todo lo demas
+#   paquete_sim2/   scripts del tutor, sin modificar: desde esa carpeta se lanza todo lo demas. Ya trae en corridas/ los
+#                   checkpoints de 100 hubs del tutor (los que antes iban por Drive), con sus huellas sha256
 #
 # El paquete NO puede vivir dentro del repo: correr.sh copia el repo completo en cada corrida y las copias se guardan en
 # paquete_sim2/corridas/, asi que cada copia se intentaria copiar a si misma.
@@ -51,7 +52,12 @@ h1=$(hubs "$TRABAJO/repo_sim2"); h2=$(hubs "$TRABAJO/repo_sim2_200")
 grep -q "SIM_DURACION_H" "$TRABAJO/repo_sim2/config.py" && grep -q "SIM_DURACION_H" "$TRABAJO/repo_sim2_200/config.py" || fallo "el parche no esta en config.py"
 ok "repo_sim2 tiene $h1 hubs y repo_sim2_200 tiene $h2; el parche esta aplicado en ambos"
 
-echo "== 4. Entorno (solo informa, no instala nada) =="
+echo "== 4. Checkpoints de 100 hubs del tutor =="
+[ -f "$TRABAJO/paquete_sim2/checkpoints_100hubs.sha256" ] || fallo "falta checkpoints_100hubs.sha256 en el paquete"
+(cd "$TRABAJO/paquete_sim2" && sha256sum -c --quiet checkpoints_100hubs.sha256) || fallo "los checkpoints de 100 hubs no coinciden con sus huellas"
+ok "4 checkpoints de 100 hubs en $TRABAJO/paquete_sim2/corridas/ (K=3 y K=1.5, semillas 42 y 7), huellas verificadas"
+
+echo "== 5. Entorno (solo informa, no instala nada) =="
 "$PY" --version
 "$PY" - <<'EOF'
 import importlib
@@ -80,10 +86,19 @@ echo "   pip install \$(grep -v -E '^(#|torch)' $TRABAJO/repo_sim2/requirements.
 
 cat <<EOF
 
-== Listo. Siguiente: la prueba de instalacion (unos 15 minutos) ==
+== Listo: codigo parchado, red de 200 hubs y checkpoints de 100 hubs, todo en su sitio ==
+Todo lo siguiente se lanza desde la carpeta de trabajo:
   cd $TRABAJO/paquete_sim2
   export REPO=$TRABAJO/repo_sim2 REPO200=$TRABAJO/repo_sim2_200
-  GPUS="0" FASES=p bash plan_corridas.sh
-  tail plan.log
-Despues: limpiar la prueba, indicadores a 150 y 200, copiar los checkpoints de Drive y lanzar el plan (ver LEEME.md, seccion 5).
+
+Indicadores a 150 y 200 hubs (unas 3 horas; el resultado queda en kpi_sim.jsonl):
+  nohup bash -c 'bash correr.sh indicadores 150 0; bash correr.sh indicadores 200 0' > indicadores.out 2>&1 &
+
+Plan, fases 1 y 2 (con una sola GPU las cadenas van una tras otra):
+  GPUS="0" FASES="1 2" nohup bash plan_corridas.sh > /dev/null 2>&1 &
+  grep -E "FASE|FALLO" plan.log ; tail -n 15 plan.log
+
+Prueba de instalacion, opcional (unos 25 minutos): GPUS="0" FASES=p bash plan_corridas.sh
+  Para borrar sus restos NO borres corridas/ entero, porque ahi estan los checkpoints de 100 hubs:
+  rm -rf corridas/N20_* corridas/N50_* hecho plan.log *.jsonl *.npz *.npy *.log
 EOF
