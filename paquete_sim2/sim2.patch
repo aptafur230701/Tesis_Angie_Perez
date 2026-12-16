@@ -1,0 +1,408 @@
+diff --git a/am_training.py b/am_training.py
+index 4df7064..572c8ab 100644
+--- a/am_training.py
++++ b/am_training.py
+@@ -1,3 +1,4 @@
++import os
+ """
+ am_training.py
+ ==============
+@@ -187,7 +188,7 @@ def _valores(critic, tr: dict, amp) -> torch.Tensor:
+     sola vez, al terminarlo, solo sobre las transiciones muestreadas (no sobre las filas del greedy) y en bloques grandes
+     de FICHAS_CRITICO / N filas (en vez de un forward en cada paso)."""
+     nf = tr["node_feats"]
+-    filas = max(1, FICHAS_CRITICO // nf.shape[1])
++    filas = max(1, FICHAS_CRITICO // nf.shape[1] // int(os.environ.get("CRITICO_DIV", "1")))   # [auditoria]
+     claves = _FEATS + ("current_node",)
+     with _autocast(nf.device, amp):
+         partes = [critic({k: tr[k][ini:ini + filas] for k in claves}).float() for ini in range(0, nf.shape[0], filas)]
+@@ -240,6 +241,13 @@ def coeficientes_ppo(entropia: float, entropia_precio: float, aplicar_sc: bool,
+                          1.0 - clip_eps, 1.0 + clip_eps, clip_eps], dtype=torch.float32, device=device)
+ 
+ 
++def _g(x, i):                       # [auditoria] filas i de x, en el dispositivo de i (x puede estar en la CPU)
++    return x[i] if x.device == i.device else x[i.cpu()].to(i.device, non_blocking=True)
++
++
++_ACUM = {"fuera": False, "peso": 1.0, "ncot": None}   # [auditoria] acumulación de gradiente (PPO_MICRO)
++
++
+ def _perdidas_ppo(agent, critic, feats_b: dict, mask_b, act_b, opc_b, old_lp, ret_b, adv_b, cot_b, gano_b, y_b,
+                   sc_b, coefs, amp=None) -> tuple:
+     """Forward y pérdidas de un minibatch del update PPO. Es la parte que se compila (config.COMPILAR_PPO): todo lo que
+@@ -251,7 +259,8 @@ def _perdidas_ppo(agent, critic, feats_b: dict, mask_b, act_b, opc_b, old_lp, re
+     Retorna (pérdida total, fila de 11 escalares para el log: KL, fracción recortada, pérdida del actor total, del
+     actor, del valor, entropías, self-critical, Δ, Δ medio y fracción de decisiones con el puntero atrapado)."""
+     # Normalización por mini-batch (media 0, std 1) y recorte de ventajas extremas.
+-    adv_b = ((adv_b - adv_b.mean()) / (adv_b.std(unbiased=False) + 1e-8)).clamp(-5.0, 5.0)
++    if not _ACUM["fuera"]:                                         # [auditoria] si no, ya viene normalizada
++        adv_b = ((adv_b - adv_b.mean()) / (adv_b.std(unbiased=False) + 1e-8)).clamp(-5.0, 5.0)
+     _, _, new_lp, entropy, entropy_precio, new_val, wl, atasco = _forward(
+         agent, critic, feats_b, mask_b, actions_t=act_b, opcion_t=opc_b, amp=amp)
+     ratio = torch.exp(new_lp - old_lp)
+@@ -259,7 +268,8 @@ def _perdidas_ppo(agent, critic, feats_b: dict, mask_b, act_b, opc_b, old_lp, re
+     value_loss = nn.functional.mse_loss(new_val, ret_b)
+     # Pérdida auxiliar de Δ: regresión de W (si se ganó) o L (si se perdió) sobre lo realizado.
+     pred = torch.where(gano_b, wl[:, 0], wl[:, 1])
+-    delta_loss = ((pred - y_b) ** 2 * cot_b).sum() / cot_b.sum().clamp_min(1.0)
++    delta_loss = ((pred - y_b) ** 2 * cot_b).sum() / (cot_b.sum().clamp_min(1.0) if _ACUM["ncot"] is None
++                                                     else _ACUM["ncot"])          # [auditoria]
+     # Entropía del destino y de la cabeza de precio, cada una con su coeficiente.
+     actor_loss_total = actor_loss - coefs[0] * entropy.mean() - coefs[1] * entropy_precio.mean()
+     # Término REINFORCE adicional (solo actor); con coefs[2] = 0 suma exactamente 0.
+@@ -269,7 +279,7 @@ def _perdidas_ppo(agent, critic, feats_b: dict, mask_b, act_b, opc_b, old_lp, re
+     actor_loss_total = actor_loss_total + PUNTERO_COEF_ATASCO * atasco.mean()
+     # Las tres pérdidas tocan parámetros disjuntos (actor; crítico; cabeza de continuación, que recibe sus entradas sin
+     # gradiente): un solo backward sobre la suma da lo mismo que tres por separado.
+-    total = actor_loss_total + value_loss + delta_loss
++    total = (actor_loss_total + value_loss) * _ACUM["peso"] + delta_loss       # [auditoria] peso 1 = tesis
+     with torch.no_grad():
+         n_cot_b = cot_b.sum().clamp_min(1.0)
+         fila = torch.stack([(old_lp - new_lp).mean(), ((ratio - 1).abs() > coefs[6]).float().mean(),
+@@ -862,8 +872,10 @@ def run_am_training(
+                 start_nodes = np.concatenate([start_nodes, np.random.choice(num_nodes, size=B % num_nodes, replace=False)])
+             start_nodes = np.random.permutation(start_nodes).astype(np.int64)
+             start_days = (TRAIN_START + np.random.randint(0, n_salida, size=B)).astype(np.int64)
+-            escenarios = market_process.sortear_escenarios(start_days, MARKET_DIAS_EPISODIO, ultimo_dia, gen_escenarios,
+-                                                           salida=escenarios)
++            _TANDAS = int(os.environ.get("ROLLOUT_TANDAS", "1"))                    # [auditoria]
++            if _TANDAS <= 1:
++                escenarios = market_process.sortear_escenarios(start_days, MARKET_DIAS_EPISODIO, ultimo_dia,
++                                                               gen_escenarios, salida=escenarios)
+             if recursos is not None:
+                 recursos.escenarios = escenarios
+ 
+@@ -871,7 +883,24 @@ def run_am_training(
+         agent.eval()
+         critic.eval()
+         with fases("rollout"):
+-            tr, r_greedy = recolectar(escenarios, start_nodes)
++            if _TANDAS > 1:                                                          # [auditoria]
++                _partes, _rgs = [], []
++                for _ix in np.array_split(np.arange(B), _TANDAS):
++                    _esc = market_process.sortear_escenarios(start_days[_ix], MARKET_DIAS_EPISODIO, ultimo_dia,
++                                                             gen_escenarios)
++                    _tr, _rg = recolectar(_esc, start_nodes[_ix])
++                    _tr["ep"] = _tr["ep"] + int(_ix[0])
++                    if os.environ.get("TRANS_CPU") == "1":                       # [auditoria]
++                        for _k in list(_tr):
++                            if _tr[_k].dim() >= 3:
++                                _tr[_k] = _tr[_k].cpu()
++                    _partes.append(_tr); _rgs.append(_rg)
++                    del _esc, _tr
++                tr = {k: torch.cat([q.pop(k) for q in _partes]) for k in list(_partes[0])}   # [auditoria] suelta cada tanda al juntarla
++                r_greedy = torch.cat(_rgs) if _rgs[0] is not None else None
++                del _partes, _rgs
++            else:
++                tr, r_greedy = recolectar(escenarios, start_nodes)
+ 
+         with fases("gae"):
+             ventajas, retornos, ret_sig = _gae(tr, B, gamma, gae_lambda)
+@@ -914,10 +943,34 @@ def run_am_training(
+                     perm = torch.cat((perm, perm[:-n_tr % ppo_batch_size]))
+                 for ini in range(0, n_tr, ppo_batch_size):
+                     idx = perm[ini:ini + ppo_batch_size]
+-                    args = (agent, critic, {k: tr[k][idx] for k in claves_ppo}, tr["mask"][idx], tr["action"][idx],
++                    args = (agent, critic, ({} if int(os.environ.get("PPO_MICRO", "1")) > 1
++                                            else {k: _g(tr[k], idx) for k in claves_ppo}), tr["mask"][idx], tr["action"][idx],
+                             tr["opcion"][idx], tr["log_prob"][idx], retornos[idx], ventajas[idx],
+                             tr["cotizo"][idx].float(), tr["gano"][idx], y_cont[idx], sc_todas[idx], coefs, amp)
+-                    fila = retropropagar(args)
++                    _M = int(os.environ.get("PPO_MICRO", "1"))                     # [auditoria]
++                    if _M <= 1:
++                        fila = retropropagar(args)
++                    else:
++                        agent.zero_grad(set_to_none=True)
++                        critic.zero_grad(set_to_none=True)
++                        _adv = ventajas[idx]
++                        _adv = ((_adv - _adv.mean()) / (_adv.std(unbiased=False) + 1e-8)).clamp(-5.0, 5.0)
++                        _cot = tr["cotizo"][idx].float()
++                        _ACUM.update(fuera=True, ncot=_cot.sum().clamp_min(1.0))
++                        fila, _n = 0.0, idx.numel()
++                        for _j in torch.arange(_n, device=dev).tensor_split(_M):
++                            if _j.numel() == 0:                                  # [auditoria] pedazo vacío
++                                continue
++                            _i = idx[_j]
++                            _ACUM["peso"] = _j.numel() / _n
++                            _tot, _f = _perdidas_ppo(agent, critic, {k: _g(tr[k], _i) for k in claves_ppo},
++                                                     tr["mask"][_i], tr["action"][_i], tr["opcion"][_i],
++                                                     tr["log_prob"][_i], retornos[_i], _adv[_j], _cot[_j],
++                                                     tr["gano"][_i], y_cont[_i], sc_todas[_i], coefs, amp)
++                            scaler.scale(_tot).backward()
++                            fila = fila + _f * _ACUM["peso"]
++                            del _tot, _f
++                        _ACUM.update(fuera=False, peso=1.0, ncot=None)
+                     scaler.unscale_(actor_optimizer)
+                     scaler.unscale_(critic_optimizer)
+                     nn.utils.clip_grad_norm_(actor_params, grad_clip)
+diff --git a/baselines/dp_relajada.py b/baselines/dp_relajada.py
+index 62d6037..93a06fe 100644
+--- a/baselines/dp_relajada.py
++++ b/baselines/dp_relajada.py
+@@ -76,7 +76,8 @@ from routing_env import vacio_permitido
+ _CWD = os.path.dirname(os.path.abspath(__file__))
+ _NEG = -1e9          # "menos infinito" finito: evita NaN en sumas
+ PENALIZACION_USD = TIME_VIOLATION_PENALTY * REWARD_SCALE_FACTOR   # quedarse sin jugadas en casa: el ciclo falla
+-_DIA_HORAS = 14.0    # un día de mercado = 14 h (igual que el entorno)
++from config import HORAS_DIA_MERCADO as _DIA_HORAS   # [sim-corregido] antes 14.0
++_DIA_HORAS_TESIS = 14.0    # un día de mercado = 14 h (igual que el entorno)
+ 
+ 
+ def tabla_path(num_nodes: int) -> str:
+@@ -178,6 +179,11 @@ def _sortear_tableros(market, distance_arr, diesel_arr, S, seed) -> dict:
+         for n_d, d in enumerate(dias[dow]):
+             n = np.broadcast_to(np.rint(market.media_cargas(int(d))), (V, N, N))
+             precios = precios_niveles(market.sortear_cuantiles(int(d), n, rng))             # (V, N, N, K)
++            _zf = getattr(market, "_regimen_fijo", None)                              # [auditoria]
++            if _zf is not None:
++                _K = float(os.environ.get("REGIMEN_K", "0"))
++                _mp = np.exp(0.15 * _K * np.array([-1.0, 0.0, 1.0])); _mp = _mp / _mp.mean()
++                precios = precios * _mp[_zf][None, :, None, None]
+             Rk[dow, n_d * V:(n_d + 1) * V] = lane_reward(precios, 1, distance_arr[..., None], diesel_arr[..., None])
+     R0 = lane_reward(np.zeros_like(distance_arr), 0, distance_arr, diesel_arr).astype(np.float32)
+     return dict(A=A, D=D, Rk=Rk, P=P, R0=R0, dias=dias)
+@@ -320,6 +326,15 @@ def _sin_carga(V, d0, s, f, ok_rep, smax):
+ _R0, _R0_T, _BASE = [None], [None], [None]
+ 
+ 
++def _casas(N):
++    """[auditoria] Rango de casas [a, b) que calcula este proceso (variable DP_CASAS="a:b"; por defecto todas)."""
++    r = os.environ.get("DP_CASAS")
++    if not r:
++        return 0, N
++    a, b = (int(x) for x in r.split(":"))
++    return max(0, a), min(N, b)
++
++
+ def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo):
+     """Rellena V[d0, h, i, s] hacia atrás en s con los intentos de cotización (ver el docstring del módulo).
+ 
+@@ -334,6 +349,7 @@ def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo):
+     filas = jj[:, None]                                            # (I, 1)
+     casa = (jj[None, :] == jj[:, None])                            # (H, J): j == h
+     h_chunk = _h_chunk(N, S, memoria_libre(dev))
++    _HA, _HB = _casas(N)
+     for s in range(smax, -1, -1):
+         q = int((s * dt) // _DIA_HORAS)                            # días enteros transcurridos
+         R = COTIZACIONES_MAX_POR_NODO
+@@ -357,9 +373,9 @@ def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo):
+                     B = torch.maximum(Q, Es[r][h0:h1][:, :, None, None])
+                 return B[..., 0].mean(dim=-1)
+ 
+-            h0 = 0
+-            while h0 < N:
+-                h1 = min(h0 + h_chunk, N)
++            h0 = _HA
++            while h0 < _HB:
++                h1 = min(h0 + h_chunk, _HB)
+                 try:
+                     V[d0, h0:h1, :, s] = intentos(h0, h1)
+                     h0 = h1
+diff --git a/baselines/politicas.py b/baselines/politicas.py
+index bf9a44a..4652140 100644
+--- a/baselines/politicas.py
++++ b/baselines/politicas.py
+@@ -38,7 +38,8 @@ from pricing import (
+ )
+ from baselines.dp_relajada import TablaDP, PENALIZACION_USD
+ 
+-_DIA_HORAS = 14.0   # un día de mercado = 14 h (igual que el entorno)
++from config import HORAS_DIA_MERCADO as _DIA_HORAS   # [sim-corregido] antes 14.0
++_DIA_HORAS_TESIS = 14.0   # un día de mercado = 14 h (igual que el entorno)
+ _VACIO = N_NIVELES  # índice de la opción VACÍO (= routing_env.OPCION_VACIO)
+ _C = COTIZACIONES_MAX_POR_NODO
+ _INF = float("inf")
+diff --git a/baselines/ub_im.py b/baselines/ub_im.py
+index 2ba3a15..8294bc1 100644
+--- a/baselines/ub_im.py
++++ b/baselines/ub_im.py
+@@ -21,7 +21,8 @@ from pricing import lane_reward_t
+ from routing_env import max_pasos, vacio_permitido
+ 
+ # ── Constantes de dominio ─────────────────────────────────────────────────────
+-DAYS_PER_PERIOD = 14            # día de mercado:  day_idx = start + int(t // 14)
++from config import HORAS_DIA_MERCADO as _HDM   # [sim-corregido]
++DAYS_PER_PERIOD = int(_HDM)            # día de mercado:  day_idx = start + int(t // 14)
+ _NEG = -1e18                     # "sin jugada" (finito: evita inf − inf en las sumas con P = 0)
+ 
+ 
+diff --git a/config.py b/config.py
+index 58017da..b8d7bab 100644
+--- a/config.py
++++ b/config.py
+@@ -104,11 +104,13 @@ ROLLOUT_GRAFO = EN_GPU and os.environ.get("ROLLOUT_GRAFO", "1") == "1"
+ 
+ # ── Problem identity ──────────────────────────────────────────
+ MPG             = 6.5
+-MARGINAL_COST_SIN_DIESEL = 1.73
++MARGINAL_COST_SIN_DIESEL = float(os.environ.get("SIM_COSTO_MILLA", "1.73"))   # [sim-corregido]
++SIM_HORAS_TRAMO = float(os.environ.get("SIM_HORAS_TRAMO", "4.0"))   # horas fijas por tramo (duration.csv trae 4.0)
++SIM_DEADHEAD_MI = float(os.environ.get("SIM_DEADHEAD_MI", "0"))     # millas vacias de acceso por carga
+ 
+ # ── Environment constraints ───────────────────────────────────
+-DURATION_LIMIT      = 70.0
+-DURATION_TOLERANCE  = 0.10
++DURATION_LIMIT      = float(os.environ.get("SIM_DURACION_H", "70.0"))
++DURATION_TOLERANCE  = float(os.environ.get("SIM_TOLERANCIA", "0.10"))
+ MAX_DURATION        = DURATION_LIMIT * (1 + DURATION_TOLERANCE)
+ 
+ # ── Reward shaping ────────────────────────────────────────────
+@@ -183,7 +185,7 @@ U_NIVELES = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)   # p10 … p90: ning
+ #   P(ganar | u) = σ(a − b · logit(u)),   a = clip(a0 + γ · ln(LTR / LTR_REF), A_MIN, A_MAX)
+ # Son SUPUESTOS del modelo, no estimaciones: no hay datos de aceptación y rechazo con los que ajustarlos. La
+ # sensibilidad de las conclusiones a ellos se mide con el barrido de validate_pricing.py.
+-ACEPTACION_A0 = -1.1       # ubicación con LTR = LTR_REF (mercado de referencia): σ(a0) es P(ganar) cotizando la mediana publicada
++ACEPTACION_A0 = float(os.environ.get("SIM_A0", "-1.1"))       # ubicación con LTR = LTR_REF (mercado de referencia): σ(a0) es P(ganar) cotizando la mediana publicada
+ ACEPTACION_B = 1.2         # pendiente en log-odds; mayor b = brokers más homogéneos (la P cae más rápido con u). Debe ser > 0
+ ACEPTACION_GAMMA = 0.9     # efecto de la tensión del mercado: con más LTR (más cargas por camión) es más fácil ganar a igual u. ≥ 0
+ ACEPTACION_A_MIN = -6.0    # cotas de a (evitan P degeneradas con un LTR extremo)
+@@ -204,7 +206,7 @@ validar_aceptacion(ACEPTACION_B, ACEPTACION_GAMMA, ACEPTACION_A_MIN, ACEPTACION_
+ # LTR_REF no es constante: es la mediana del LTR por hub y día en los días de train (los 194 hubs, así no depende
+ # de num_nodes) y la calcula MarketProcess al iniciar (≈ 25.7 con los días de entrenamiento).
+ COTIZACION_HORAS = 0.25          # horas que se pierden por cada cotización rechazada (= una franja de la DP)
+-MAX_COTIZANDO_NODO_HORAS = 5.0   # horas máximas cotizando en una visita a un nodo (≈ medio día): pasado ese tiempo el camión
++MAX_COTIZANDO_NODO_HORAS = float(os.environ.get("SIM_HORAS_COTIZANDO", "5.0"))   # horas máximas cotizando en una visita a un nodo (≈ medio día): pasado ese tiempo el camión
+                                  # tiene que reposicionarse (no existe la acción de esperar). Si en ese tiempo no hubo
+                                  # carga, el reloj ya avanzó y el próximo nodo puede estar en otro día de mercado.
+                                  # Supuesto de diseño: no sale de los datos
+@@ -331,7 +333,7 @@ MARKET_VENTANA_M     = 7              # días ANTERIORES (sin el propio día) de
+ MARKET_PARAMS_PATH   = "datos/market_params.npz"   # relativo a la raíz del proyecto
+ VENTANA_LENTO_DIAS   = 21             # ventana (impar, centrada) del promedio que separa el estado lento del rápido del
+                                       # índice de mercado; los días con la ventana completa son los "días de escenario"
+-HORAS_DIA_MERCADO    = 14.0           # un día de mercado = 14 h (igual que el entorno)
++HORAS_DIA_MERCADO    = float(os.environ.get("SIM_HORAS_DIA", "14.0"))           # un día de mercado = 14 h (igual que el entorno)
+ MARKET_DIAS_EPISODIO = int(MAX_DURATION // HORAS_DIA_MERCADO) + 1   # días de mercado que puede tocar un episodio
+                                       # (el de salida y los que caben en MAX_DURATION: 6 con 77 h)
+ 
+@@ -412,6 +414,11 @@ def get_n_updates(num_nodes: int) -> int:
+     MA(3) cae en el último 25 % del entrenamiento, el tamaño quedó corto. El LR (coseno) y la entropía se recocen sobre
+     la fracción del entrenamiento, así que cambiar este número cambia toda la curva, no solo dónde termina.
+     10 nodos: sin recalibrar."""
++    _ov = os.environ.get("UPDATES_OVERRIDE")          # [auditoria] p.ej. "20:1000,50:1500"
++    if _ov:
++        _d = {int(a): int(b) for a, b in (x.split(":") for x in _ov.split(","))}
++        if num_nodes in _d:
++            return _d[num_nodes]
+     if num_nodes <= 10:  return 285
+     if num_nodes <= 20:  return 2000
+     if num_nodes <= 35:  return 2500
+diff --git a/mercado/market_process.py b/mercado/market_process.py
+index 19c7cd4..56f73e9 100644
+--- a/mercado/market_process.py
++++ b/mercado/market_process.py
+@@ -526,9 +526,22 @@ class MarketProcess:
+                 raise ValueError(f"sortear_escenarios: `salida` es de {tuple(salida.loads.shape)} hasta el día "
+                                  f"{salida.dia_max}, no de {(B, num_dias, N, N)} hasta el día {int(dia_max)}")
+             loads, ltr, cuant = salida.loads, salida.ltr, salida.cuant
++        _K = float(os.environ.get("REGIMEN_K", "0"))                                      # [auditoria]
++        if _K > 0:
++            _P = float(os.environ.get("REGIMEN_P", "0.8"))
++            _s = torch.tensor([-1.0, 0.0, 1.0], device=dev)
++            _mc = torch.exp(0.5 * _K * _s); _mc = _mc / _mc.mean()
++            _mp = torch.exp(0.15 * _K * _s); _mp = _mp / _mp.mean()
++            _z = torch.randint(0, 3, (B, N), generator=generator, device=dev)
++            self._z0 = _z.clone()
+         for d in range(num_dias):
+             dia = (dia0 + d).clamp(max=dia_max)
+             m = t["m_carg"][dia].clamp_min(1e-12)                                          # (B, N, N)
++            if _K > 0:                                                                      # [auditoria]
++                if d > 0:
++                    _cambia = torch.rand((B, N), generator=generator, device=dev) >= _P
++                    _z = torch.where(_cambia, torch.randint(0, 3, (B, N), generator=generator, device=dev), _z)
++                m = m * _mc[_z][..., None]
+             r = t["r"].expand(B, N, N).contiguous()
+             gamma = torch._standard_gamma(r, generator=generator) * (m / r)               # mezcla Gamma-Poisson = NegBin
+             loads[:, d] = torch.poisson(gamma, generator=generator).to(torch.int32)
+@@ -547,6 +560,8 @@ class MarketProcess:
+             medio = interp_cuantiles_t(u4, reales.unsqueeze(-2).expand(B, N, N, 4, 6), t["pct"])
+             muestra = torch.cat([reales[..., :1], medio, reales[..., 5:]], dim=-1)
+             cuant[:, d] = torch.where((loads[:, d] > 0)[..., None], muestra, reales)
++            if _K > 0:                                                                      # [auditoria]
++                cuant[:, d] = cuant[:, d] * _mp[_z][..., None, None]
+         if salida is None:
+             clave = torch.randint(0, 2 ** 32, (B, 2), generator=generator, device=dev, dtype=torch.long)
+             return Escenarios(loads=loads, clave=clave, dia0=dia0, dia_max=int(dia_max), ltr=ltr, cuant=cuant)
+@@ -593,6 +608,12 @@ class MarketProcess:
+         dias = np.asarray(dias, dtype=np.int64)
+         m = self._m_stack[dias, nodos]                            # (B, N)
+         r = self._r_lane[nodos]                                   # (B, N)
++        _K = float(os.environ.get("REGIMEN_K", "0"))                                      # [auditoria]
++        if _K > 0:
++            _mc = np.exp(0.5 * _K * np.array([-1.0, 0.0, 1.0])); _mc = _mc / _mc.mean()
++            _zf = getattr(self, "_regimen_fijo", None)
++            _zz = _zf[nodos] if _zf is not None else rng.integers(0, 3, size=len(nodos))
++            m = m * _mc[_zz][:, None]
+         m_pos = np.maximum(m, 1e-12)
+         return rng.negative_binomial(r, r / (r + m_pos)).astype(np.int64)
+ 
+diff --git a/model/encoder.py b/model/encoder.py
+index ad520d9..cc0e919 100644
+--- a/model/encoder.py
++++ b/model/encoder.py
+@@ -107,6 +107,7 @@ import torch.nn as nn
+ import torch.nn.functional as F
+ 
+ import config
++from config import HORAS_DIA_MERCADO   # [sim-corregido] antes 14.0 escrito a mano
+ from config import (
+     LTR_CLIP, LOADS_EXPECTED_CLIP, USE_CONTINUATION_FEATURES, COTIZACIONES_MAX_POR_NODO,
+     CHECK_TENSORS, USE_EDGE_ATTENTION, ACEPTACION_A_MAX, SENALES_RED, FEATURES_REGRESO,
+@@ -196,7 +197,7 @@ def build_continuation_features_batch(
+     home_time = T_jh / MAX
+     slack     = ((MAX - t_j - T_jh) / MAX).clamp(0.0, 1.0)
+ 
+-    dow_j = (dow0[:, None] + torch.div(t_j, 14.0, rounding_mode="floor").long()) % 7   # (B, N) día de la semana en j
++    dow_j = (dow0[:, None] + torch.div(t_j, HORAS_DIA_MERCADO, rounding_mode="floor").long()) % 7   # (B, N) día de la semana en j
+     jx, hx = jj[None, :], h[:, None]
+ 
+     # Lane de regreso j → casa.
+@@ -285,8 +286,8 @@ def build_return_features_batch(
+     t_j = t[:, None] + T[i, :]                                              # (B, N) llegada a j
+     holgura = float(max_duration) - t_j - T[:, h].T                          # (B, N) horas libres antes de volver desde j
+     caben = torch.floor(holgura / COTIZACION_HORAS + 1e-6).clamp(0.0, float(COTIZACIONES_MAX_POR_NODO))
+-    dia_j = torch.div(t_j, 14.0, rounding_mode="floor").long()
+-    mismo_dia = dia_j == torch.div(t, 14.0, rounding_mode="floor").long()[:, None]
++    dia_j = torch.div(t_j, HORAS_DIA_MERCADO, rounding_mode="floor").long()
++    mismo_dia = dia_j == torch.div(t, HORAS_DIA_MERCADO, rounding_mode="floor").long()[:, None]
+     dow_j = (dow0[:, None] + dia_j) % 7
+     jx, hx = jj[None, :], h[:, None]
+     p = torch.sigmoid(est.A[dow_j, jx].double())                             # ganar una cotización a la mediana (logit 0)
+@@ -334,7 +335,7 @@ def build_edge_features_batch(
+     jj = torch.arange(N, device=T.device)
+     is_i = jj[None, :] == i[:, None]                                         # (B, N)
+     t_j = t[:, None] + T[i, :]                                              # (B, N) llegada a j
+-    dow_j = (dow0[:, None] + torch.div(t_j, 14.0, rounding_mode="floor").long()) % 7
++    dow_j = (dow0[:, None] + torch.div(t_j, HORAS_DIA_MERCADO, rounding_mode="floor").long()) % 7
+     es_casa_l = jj[None, None, :] == h[:, None, None]                        # (B, 1, N) l == casa
+     T_lh = torch.where(es_casa_l, torch.zeros((), dtype=T.dtype, device=T.device), T[:, h].T[:, None, :])
+     factible = (t_j[:, :, None] + T[None, :, :] + T_lh) <= max_duration       # (B, N, N)
+diff --git a/problem_data.py b/problem_data.py
+index ef008d2..dd57272 100644
+--- a/problem_data.py
++++ b/problem_data.py
+@@ -144,6 +144,16 @@ def _leer_dias_mercado(data_dir: str) -> dict:
+         for c in _COLS_DIARIAS:
+             stacks[c][d, po, pd_] = df[c].to_numpy(dtype=np.float32)
+ 
++    # [sim-corregido] tarifa neta del acceso vacio: cada carga exige SIM_DEADHEAD_MI millas vacias (costo completo por
++    # milla del hub de origen); se descuenta de los cuantiles de precio de la lane (USD por milla cargada).
++    from config import SIM_DEADHEAD_MI
++    if SIM_DEADHEAD_MI > 0:
++        _dist = pd.read_csv(os.path.join(data_dir, "distance.csv"), index_col=0).to_numpy(dtype=float)
++        _fuel = cargar_fuel_por_hub(data_dir)["precio"]
++        _cpm = _fuel[TRAIN_START:min(TRAIN_DAYS, _fuel.shape[0])].mean(axis=0) / MPG + MARGINAL_COST_SIN_DIESEL
++        _delta = (_cpm[:, None] * SIM_DEADHEAD_MI / np.maximum(_dist, 1.0)).astype(np.float32)
++        for c in ("min", "q1", "q2", "q3", "p90", "max"):
++            stacks[c] = np.where(stacks[c] > 0, np.maximum(stacks[c] - _delta[None], 0.01), stacks[c]).astype(np.float32)
+     count_loads = stacks.pop("load_availability")
+     ltr = stacks.pop("load_to_truck_ratio")
+ 
+@@ -288,6 +298,8 @@ def load_matrices(num_nodes: int) -> tuple:
+     # ── Slice fixed matrices / stacks to num_nodes ────────────────
+     time_matrix  = time_matrix_raw.iloc[:num_nodes, :num_nodes].to_numpy(dtype=float)
+     distance_arr = distance_raw.iloc[:num_nodes, :num_nodes].to_numpy(dtype=float)
++    from config import SIM_HORAS_TRAMO   # [sim-corregido] duration.csv = 4 h + millas / 27.9 mph
++    time_matrix = time_matrix + (SIM_HORAS_TRAMO - 4.0)
+     diesel_arr   = diesel_raw_full[:num_nodes, :num_nodes]
+ 
+     rate_stack  = rate_stack_raw[:, :num_nodes, :num_nodes].astype(float)
