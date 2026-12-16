@@ -107,6 +107,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 import config
+from config import HORAS_DIA_MERCADO   # [sim-corregido] antes 14.0 escrito a mano
 from config import (
     LTR_CLIP, LOADS_EXPECTED_CLIP, USE_CONTINUATION_FEATURES, COTIZACIONES_MAX_POR_NODO,
     CHECK_TENSORS, USE_EDGE_ATTENTION, ACEPTACION_A_MAX, SENALES_RED, FEATURES_REGRESO,
@@ -196,7 +197,7 @@ def build_continuation_features_batch(
     home_time = T_jh / MAX
     slack     = ((MAX - t_j - T_jh) / MAX).clamp(0.0, 1.0)
 
-    dow_j = (dow0[:, None] + torch.div(t_j, 14.0, rounding_mode="floor").long()) % 7   # (B, N) día de la semana en j
+    dow_j = (dow0[:, None] + torch.div(t_j, HORAS_DIA_MERCADO, rounding_mode="floor").long()) % 7   # (B, N) día de la semana en j
     jx, hx = jj[None, :], h[:, None]
 
     # Lane de regreso j → casa.
@@ -285,8 +286,8 @@ def build_return_features_batch(
     t_j = t[:, None] + T[i, :]                                              # (B, N) llegada a j
     holgura = float(max_duration) - t_j - T[:, h].T                          # (B, N) horas libres antes de volver desde j
     caben = torch.floor(holgura / COTIZACION_HORAS + 1e-6).clamp(0.0, float(COTIZACIONES_MAX_POR_NODO))
-    dia_j = torch.div(t_j, 14.0, rounding_mode="floor").long()
-    mismo_dia = dia_j == torch.div(t, 14.0, rounding_mode="floor").long()[:, None]
+    dia_j = torch.div(t_j, HORAS_DIA_MERCADO, rounding_mode="floor").long()
+    mismo_dia = dia_j == torch.div(t, HORAS_DIA_MERCADO, rounding_mode="floor").long()[:, None]
     dow_j = (dow0[:, None] + dia_j) % 7
     jx, hx = jj[None, :], h[:, None]
     p = torch.sigmoid(est.A[dow_j, jx].double())                             # ganar una cotización a la mediana (logit 0)
@@ -334,7 +335,7 @@ def build_edge_features_batch(
     jj = torch.arange(N, device=T.device)
     is_i = jj[None, :] == i[:, None]                                         # (B, N)
     t_j = t[:, None] + T[i, :]                                              # (B, N) llegada a j
-    dow_j = (dow0[:, None] + torch.div(t_j, 14.0, rounding_mode="floor").long()) % 7
+    dow_j = (dow0[:, None] + torch.div(t_j, HORAS_DIA_MERCADO, rounding_mode="floor").long()) % 7
     es_casa_l = jj[None, None, :] == h[:, None, None]                        # (B, 1, N) l == casa
     T_lh = torch.where(es_casa_l, torch.zeros((), dtype=T.dtype, device=T.device), T[:, h].T[:, None, :])
     factible = (t_j[:, :, None] + T[None, :, :] + T_lh) <= max_duration       # (B, N, N)

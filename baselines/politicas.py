@@ -38,7 +38,8 @@ from pricing import (
 )
 from baselines.dp_relajada import TablaDP, PENALIZACION_USD
 
-_DIA_HORAS = 14.0   # un día de mercado = 14 h (igual que el entorno)
+from config import HORAS_DIA_MERCADO as _DIA_HORAS   # [sim-corregido] antes 14.0
+_DIA_HORAS_TESIS = 14.0   # un día de mercado = 14 h (igual que el entorno)
 _VACIO = N_NIVELES  # índice de la opción VACÍO (= routing_env.OPCION_VACIO)
 _C = COTIZACIONES_MAX_POR_NODO
 _INF = float("inf")

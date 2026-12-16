@@ -144,6 +144,16 @@ def _leer_dias_mercado(data_dir: str) -> dict:
         for c in _COLS_DIARIAS:
             stacks[c][d, po, pd_] = df[c].to_numpy(dtype=np.float32)
 
+    # [sim-corregido] tarifa neta del acceso vacio: cada carga exige SIM_DEADHEAD_MI millas vacias (costo completo por
+    # milla del hub de origen); se descuenta de los cuantiles de precio de la lane (USD por milla cargada).
+    from config import SIM_DEADHEAD_MI
+    if SIM_DEADHEAD_MI > 0:
+        _dist = pd.read_csv(os.path.join(data_dir, "distance.csv"), index_col=0).to_numpy(dtype=float)
+        _fuel = cargar_fuel_por_hub(data_dir)["precio"]
+        _cpm = _fuel[TRAIN_START:min(TRAIN_DAYS, _fuel.shape[0])].mean(axis=0) / MPG + MARGINAL_COST_SIN_DIESEL
+        _delta = (_cpm[:, None] * SIM_DEADHEAD_MI / np.maximum(_dist, 1.0)).astype(np.float32)
+        for c in ("min", "q1", "q2", "q3", "p90", "max"):
+            stacks[c] = np.where(stacks[c] > 0, np.maximum(stacks[c] - _delta[None], 0.01), stacks[c]).astype(np.float32)
     count_loads = stacks.pop("load_availability")
     ltr = stacks.pop("load_to_truck_ratio")
 
@@ -288,6 +298,8 @@ def load_matrices(num_nodes: int) -> tuple:
     # ── Slice fixed matrices / stacks to num_nodes ────────────────
     time_matrix  = time_matrix_raw.iloc[:num_nodes, :num_nodes].to_numpy(dtype=float)
     distance_arr = distance_raw.iloc[:num_nodes, :num_nodes].to_numpy(dtype=float)
+    from config import SIM_HORAS_TRAMO   # [sim-corregido] duration.csv = 4 h + millas / 27.9 mph
+    time_matrix = time_matrix + (SIM_HORAS_TRAMO - 4.0)
     diesel_arr   = diesel_raw_full[:num_nodes, :num_nodes]
 
     rate_stack  = rate_stack_raw[:, :num_nodes, :num_nodes].astype(float)

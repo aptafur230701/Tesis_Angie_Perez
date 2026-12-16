@@ -104,11 +104,13 @@ ROLLOUT_GRAFO = EN_GPU and os.environ.get("ROLLOUT_GRAFO", "1") == "1"
 
 # ── Problem identity ──────────────────────────────────────────
 MPG             = 6.5
-MARGINAL_COST_SIN_DIESEL = 1.73
+MARGINAL_COST_SIN_DIESEL = float(os.environ.get("SIM_COSTO_MILLA", "1.73"))   # [sim-corregido]
+SIM_HORAS_TRAMO = float(os.environ.get("SIM_HORAS_TRAMO", "4.0"))   # horas fijas por tramo (duration.csv trae 4.0)
+SIM_DEADHEAD_MI = float(os.environ.get("SIM_DEADHEAD_MI", "0"))     # millas vacias de acceso por carga
 
 # ── Environment constraints ───────────────────────────────────
-DURATION_LIMIT      = 70.0
-DURATION_TOLERANCE  = 0.10
+DURATION_LIMIT      = float(os.environ.get("SIM_DURACION_H", "70.0"))
+DURATION_TOLERANCE  = float(os.environ.get("SIM_TOLERANCIA", "0.10"))
 MAX_DURATION        = DURATION_LIMIT * (1 + DURATION_TOLERANCE)
 
 # ── Reward shaping ────────────────────────────────────────────
@@ -183,7 +185,7 @@ U_NIVELES = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)   # p10 … p90: ning�
 #   P(ganar | u) = σ(a − b · logit(u)),   a = clip(a0 + γ · ln(LTR / LTR_REF), A_MIN, A_MAX)
 # Son SUPUESTOS del modelo, no estimaciones: no hay datos de aceptación y rechazo con los que ajustarlos. La
 # sensibilidad de las conclusiones a ellos se mide con el barrido de validate_pricing.py.
-ACEPTACION_A0 = -1.1       # ubicación con LTR = LTR_REF (mercado de referencia): σ(a0) es P(ganar) cotizando la mediana publicada
+ACEPTACION_A0 = float(os.environ.get("SIM_A0", "-1.1"))       # ubicación con LTR = LTR_REF (mercado de referencia): σ(a0) es P(ganar) cotizando la mediana publicada
 ACEPTACION_B = 1.2         # pendiente en log-odds; mayor b = brokers más homogéneos (la P cae más rápido con u). Debe ser > 0
 ACEPTACION_GAMMA = 0.9     # efecto de la tensión del mercado: con más LTR (más cargas por camión) es más fácil ganar a igual u. ≥ 0
 ACEPTACION_A_MIN = -6.0    # cotas de a (evitan P degeneradas con un LTR extremo)
@@ -204,7 +206,7 @@ validar_aceptacion(ACEPTACION_B, ACEPTACION_GAMMA, ACEPTACION_A_MIN, ACEPTACION_
 # LTR_REF no es constante: es la mediana del LTR por hub y día en los días de train (los 194 hubs, así no depende
 # de num_nodes) y la calcula MarketProcess al iniciar (≈ 25.7 con los días de entrenamiento).
 COTIZACION_HORAS = 0.25          # horas que se pierden por cada cotización rechazada (= una franja de la DP)
-MAX_COTIZANDO_NODO_HORAS = 5.0   # horas máximas cotizando en una visita a un nodo (≈ medio día): pasado ese tiempo el camión
+MAX_COTIZANDO_NODO_HORAS = float(os.environ.get("SIM_HORAS_COTIZANDO", "5.0"))   # horas máximas cotizando en una visita a un nodo (≈ medio día): pasado ese tiempo el camión
                                  # tiene que reposicionarse (no existe la acción de esperar). Si en ese tiempo no hubo
                                  # carga, el reloj ya avanzó y el próximo nodo puede estar en otro día de mercado.
                                  # Supuesto de diseño: no sale de los datos
@@ -331,7 +333,7 @@ MARKET_VENTANA_M     = 7              # días ANTERIORES (sin el propio día) de
 MARKET_PARAMS_PATH   = "datos/market_params.npz"   # relativo a la raíz del proyecto
 VENTANA_LENTO_DIAS   = 21             # ventana (impar, centrada) del promedio que separa el estado lento del rápido del
                                       # índice de mercado; los días con la ventana completa son los "días de escenario"
-HORAS_DIA_MERCADO    = 14.0           # un día de mercado = 14 h (igual que el entorno)
+HORAS_DIA_MERCADO    = float(os.environ.get("SIM_HORAS_DIA", "14.0"))           # un día de mercado = 14 h (igual que el entorno)
 MARKET_DIAS_EPISODIO = int(MAX_DURATION // HORAS_DIA_MERCADO) + 1   # días de mercado que puede tocar un episodio
                                       # (el de salida y los que caben en MAX_DURATION: 6 con 77 h)
 
@@ -412,6 +414,11 @@ def get_n_updates(num_nodes: int) -> int:
     MA(3) cae en el último 25 % del entrenamiento, el tamaño quedó corto. El LR (coseno) y la entropía se recocen sobre
     la fracción del entrenamiento, así que cambiar este número cambia toda la curva, no solo dónde termina.
     10 nodos: sin recalibrar."""
+    _ov = os.environ.get("UPDATES_OVERRIDE")          # [auditoria] p.ej. "20:1000,50:1500"
+    if _ov:
+        _d = {int(a): int(b) for a, b in (x.split(":") for x in _ov.split(","))}
+        if num_nodes in _d:
+            return _d[num_nodes]
     if num_nodes <= 10:  return 285
     if num_nodes <= 20:  return 2000
     if num_nodes <= 35:  return 2500

@@ -1,3 +1,4 @@
+import os
 """
 am_training.py
 ==============
@@ -187,7 +188,7 @@ def _valores(critic, tr: dict, amp) -> torch.Tensor:
     sola vez, al terminarlo, solo sobre las transiciones muestreadas (no sobre las filas del greedy) y en bloques grandes
     de FICHAS_CRITICO / N filas (en vez de un forward en cada paso)."""
     nf = tr["node_feats"]
-    filas = max(1, FICHAS_CRITICO // nf.shape[1])
+    filas = max(1, FICHAS_CRITICO // nf.shape[1] // int(os.environ.get("CRITICO_DIV", "1")))   # [auditoria]
     claves = _FEATS + ("current_node",)
     with _autocast(nf.device, amp):
         partes = [critic({k: tr[k][ini:ini + filas] for k in claves}).float() for ini in range(0, nf.shape[0], filas)]
@@ -240,6 +241,13 @@ def coeficientes_ppo(entropia: float, entropia_precio: float, aplicar_sc: bool,
                          1.0 - clip_eps, 1.0 + clip_eps, clip_eps], dtype=torch.float32, device=device)
 
 
+def _g(x, i):                       # [auditoria] filas i de x, en el dispositivo de i (x puede estar en la CPU)
+    return x[i] if x.device == i.device else x[i.cpu()].to(i.device, non_blocking=True)
+
+
+_ACUM = {"fuera": False, "peso": 1.0, "ncot": None}   # [auditoria] acumulación de gradiente (PPO_MICRO)
+
+
 def _perdidas_ppo(agent, critic, feats_b: dict, mask_b, act_b, opc_b, old_lp, ret_b, adv_b, cot_b, gano_b, y_b,
                   sc_b, coefs, amp=None) -> tuple:
     """Forward y pérdidas de un minibatch del update PPO. Es la parte que se compila (config.COMPILAR_PPO): todo lo que
@@ -251,7 +259,8 @@ def _perdidas_ppo(agent, critic, feats_b: dict, mask_b, act_b, opc_b, old_lp, re
     Retorna (pérdida total, fila de 11 escalares para el log: KL, fracción recortada, pérdida del actor total, del
     actor, del valor, entropías, self-critical, Δ, Δ medio y fracción de decisiones con el puntero atrapado)."""
     # Normalización por mini-batch (media 0, std 1) y recorte de ventajas extremas.
-    adv_b = ((adv_b - adv_b.mean()) / (adv_b.std(unbiased=False) + 1e-8)).clamp(-5.0, 5.0)
+    if not _ACUM["fuera"]:                                         # [auditoria] si no, ya viene normalizada
+        adv_b = ((adv_b - adv_b.mean()) / (adv_b.std(unbiased=False) + 1e-8)).clamp(-5.0, 5.0)
     _, _, new_lp, entropy, entropy_precio, new_val, wl, atasco = _forward(
         agent, critic, feats_b, mask_b, actions_t=act_b, opcion_t=opc_b, amp=amp)
     ratio = torch.exp(new_lp - old_lp)
@@ -259,7 +268,8 @@ def _perdidas_ppo(agent, critic, feats_b: dict, mask_b, act_b, opc_b, old_lp, re
     value_loss = nn.functional.mse_loss(new_val, ret_b)
     # Pérdida auxiliar de Δ: regresión de W (si se ganó) o L (si se perdió) sobre lo realizado.
     pred = torch.where(gano_b, wl[:, 0], wl[:, 1])
-    delta_loss = ((pred - y_b) ** 2 * cot_b).sum() / cot_b.sum().clamp_min(1.0)
+    delta_loss = ((pred - y_b) ** 2 * cot_b).sum() / (cot_b.sum().clamp_min(1.0) if _ACUM["ncot"] is None
+                                                     else _ACUM["ncot"])          # [auditoria]
     # Entropía del destino y de la cabeza de precio, cada una con su coeficiente.
     actor_loss_total = actor_loss - coefs[0] * entropy.mean() - coefs[1] * entropy_precio.mean()
     # Término REINFORCE adicional (solo actor); con coefs[2] = 0 suma exactamente 0.
@@ -269,7 +279,7 @@ def _perdidas_ppo(agent, critic, feats_b: dict, mask_b, act_b, opc_b, old_lp, re
     actor_loss_total = actor_loss_total + PUNTERO_COEF_ATASCO * atasco.mean()
     # Las tres pérdidas tocan parámetros disjuntos (actor; crítico; cabeza de continuación, que recibe sus entradas sin
     # gradiente): un solo backward sobre la suma da lo mismo que tres por separado.
-    total = actor_loss_total + value_loss + delta_loss
+    total = (actor_loss_total + value_loss) * _ACUM["peso"] + delta_loss       # [auditoria] peso 1 = tesis
     with torch.no_grad():
         n_cot_b = cot_b.sum().clamp_min(1.0)
         fila = torch.stack([(old_lp - new_lp).mean(), ((ratio - 1).abs() > coefs[6]).float().mean(),
@@ -862,8 +872,10 @@ def run_am_training(
                 start_nodes = np.concatenate([start_nodes, np.random.choice(num_nodes, size=B % num_nodes, replace=False)])
             start_nodes = np.random.permutation(start_nodes).astype(np.int64)
             start_days = (TRAIN_START + np.random.randint(0, n_salida, size=B)).astype(np.int64)
-            escenarios = market_process.sortear_escenarios(start_days, MARKET_DIAS_EPISODIO, ultimo_dia, gen_escenarios,
-                                                           salida=escenarios)
+            _TANDAS = int(os.environ.get("ROLLOUT_TANDAS", "1"))                    # [auditoria]
+            if _TANDAS <= 1:
+                escenarios = market_process.sortear_escenarios(start_days, MARKET_DIAS_EPISODIO, ultimo_dia,
+                                                               gen_escenarios, salida=escenarios)
             if recursos is not None:
                 recursos.escenarios = escenarios
 
@@ -871,7 +883,24 @@ def run_am_training(
         agent.eval()
         critic.eval()
         with fases("rollout"):
-            tr, r_greedy = recolectar(escenarios, start_nodes)
+            if _TANDAS > 1:                                                          # [auditoria]
+                _partes, _rgs = [], []
+                for _ix in np.array_split(np.arange(B), _TANDAS):
+                    _esc = market_process.sortear_escenarios(start_days[_ix], MARKET_DIAS_EPISODIO, ultimo_dia,
+                                                             gen_escenarios)
+                    _tr, _rg = recolectar(_esc, start_nodes[_ix])
+                    _tr["ep"] = _tr["ep"] + int(_ix[0])
+                    if os.environ.get("TRANS_CPU") == "1":                       # [auditoria]
+                        for _k in list(_tr):
+                            if _tr[_k].dim() >= 3:
+                                _tr[_k] = _tr[_k].cpu()
+                    _partes.append(_tr); _rgs.append(_rg)
+                    del _esc, _tr
+                tr = {k: torch.cat([q.pop(k) for q in _partes]) for k in list(_partes[0])}   # [auditoria] suelta cada tanda al juntarla
+                r_greedy = torch.cat(_rgs) if _rgs[0] is not None else None
+                del _partes, _rgs
+            else:
+                tr, r_greedy = recolectar(escenarios, start_nodes)
 
         with fases("gae"):
             ventajas, retornos, ret_sig = _gae(tr, B, gamma, gae_lambda)
@@ -914,10 +943,34 @@ def run_am_training(
                     perm = torch.cat((perm, perm[:-n_tr % ppo_batch_size]))
                 for ini in range(0, n_tr, ppo_batch_size):
                     idx = perm[ini:ini + ppo_batch_size]
-                    args = (agent, critic, {k: tr[k][idx] for k in claves_ppo}, tr["mask"][idx], tr["action"][idx],
+                    args = (agent, critic, ({} if int(os.environ.get("PPO_MICRO", "1")) > 1
+                                            else {k: _g(tr[k], idx) for k in claves_ppo}), tr["mask"][idx], tr["action"][idx],
                             tr["opcion"][idx], tr["log_prob"][idx], retornos[idx], ventajas[idx],
                             tr["cotizo"][idx].float(), tr["gano"][idx], y_cont[idx], sc_todas[idx], coefs, amp)
-                    fila = retropropagar(args)
+                    _M = int(os.environ.get("PPO_MICRO", "1"))                     # [auditoria]
+                    if _M <= 1:
+                        fila = retropropagar(args)
+                    else:
+                        agent.zero_grad(set_to_none=True)
+                        critic.zero_grad(set_to_none=True)
+                        _adv = ventajas[idx]
+                        _adv = ((_adv - _adv.mean()) / (_adv.std(unbiased=False) + 1e-8)).clamp(-5.0, 5.0)
+                        _cot = tr["cotizo"][idx].float()
+                        _ACUM.update(fuera=True, ncot=_cot.sum().clamp_min(1.0))
+                        fila, _n = 0.0, idx.numel()
+                        for _j in torch.arange(_n, device=dev).tensor_split(_M):
+                            if _j.numel() == 0:                                  # [auditoria] pedazo vacío
+                                continue
+                            _i = idx[_j]
+                            _ACUM["peso"] = _j.numel() / _n
+                            _tot, _f = _perdidas_ppo(agent, critic, {k: _g(tr[k], _i) for k in claves_ppo},
+                                                     tr["mask"][_i], tr["action"][_i], tr["opcion"][_i],
+                                                     tr["log_prob"][_i], retornos[_i], _adv[_j], _cot[_j],
+                                                     tr["gano"][_i], y_cont[_i], sc_todas[_i], coefs, amp)
+                            scaler.scale(_tot).backward()
+                            fila = fila + _f * _ACUM["peso"]
+                            del _tot, _f
+                        _ACUM.update(fuera=False, peso=1.0, ncot=None)
                     scaler.unscale_(actor_optimizer)
                     scaler.unscale_(critic_optimizer)
                     nn.utils.clip_grad_norm_(actor_params, grad_clip)

@@ -21,7 +21,8 @@ from pricing import lane_reward_t
 from routing_env import max_pasos, vacio_permitido
 
 # ── Constantes de dominio ─────────────────────────────────────────────────────
-DAYS_PER_PERIOD = 14            # día de mercado:  day_idx = start + int(t // 14)
+from config import HORAS_DIA_MERCADO as _HDM   # [sim-corregido]
+DAYS_PER_PERIOD = int(_HDM)            # día de mercado:  day_idx = start + int(t // 14)
 _NEG = -1e18                     # "sin jugada" (finito: evita inf − inf en las sumas con P = 0)
 
 

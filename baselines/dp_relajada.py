@@ -76,7 +76,8 @@ from routing_env import vacio_permitido
 _CWD = os.path.dirname(os.path.abspath(__file__))
 _NEG = -1e9          # "menos infinito" finito: evita NaN en sumas
 PENALIZACION_USD = TIME_VIOLATION_PENALTY * REWARD_SCALE_FACTOR   # quedarse sin jugadas en casa: el ciclo falla
-_DIA_HORAS = 14.0    # un día de mercado = 14 h (igual que el entorno)
+from config import HORAS_DIA_MERCADO as _DIA_HORAS   # [sim-corregido] antes 14.0
+_DIA_HORAS_TESIS = 14.0    # un día de mercado = 14 h (igual que el entorno)
 
 
 def tabla_path(num_nodes: int) -> str:
@@ -178,6 +179,11 @@ def _sortear_tableros(market, distance_arr, diesel_arr, S, seed) -> dict:
         for n_d, d in enumerate(dias[dow]):
             n = np.broadcast_to(np.rint(market.media_cargas(int(d))), (V, N, N))
             precios = precios_niveles(market.sortear_cuantiles(int(d), n, rng))             # (V, N, N, K)
+            _zf = getattr(market, "_regimen_fijo", None)                              # [auditoria]
+            if _zf is not None:
+                _K = float(os.environ.get("REGIMEN_K", "0"))
+                _mp = np.exp(0.15 * _K * np.array([-1.0, 0.0, 1.0])); _mp = _mp / _mp.mean()
+                precios = precios * _mp[_zf][None, :, None, None]
             Rk[dow, n_d * V:(n_d + 1) * V] = lane_reward(precios, 1, distance_arr[..., None], diesel_arr[..., None])
     R0 = lane_reward(np.zeros_like(distance_arr), 0, distance_arr, diesel_arr).astype(np.float32)
     return dict(A=A, D=D, Rk=Rk, P=P, R0=R0, dias=dias)
@@ -320,6 +326,15 @@ def _sin_carga(V, d0, s, f, ok_rep, smax):
 _R0, _R0_T, _BASE = [None], [None], [None]
 
 
+def _casas(N):
+    """[auditoria] Rango de casas [a, b) que calcula este proceso (variable DP_CASAS="a:b"; por defecto todas)."""
+    r = os.environ.get("DP_CASAS")
+    if not r:
+        return 0, N
+    a, b = (int(x) for x in r.split(":"))
+    return max(0, a), min(N, b)
+
+
 def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo):
     """Rellena V[d0, h, i, s] hacia atrás en s con los intentos de cotización (ver el docstring del módulo).
 
@@ -334,6 +349,7 @@ def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo):
     filas = jj[:, None]                                            # (I, 1)
     casa = (jj[None, :] == jj[:, None])                            # (H, J): j == h
     h_chunk = _h_chunk(N, S, memoria_libre(dev))
+    _HA, _HB = _casas(N)
     for s in range(smax, -1, -1):
         q = int((s * dt) // _DIA_HORAS)                            # días enteros transcurridos
         R = COTIZACIONES_MAX_POR_NODO
@@ -357,9 +373,9 @@ def _barrido(V, tab, f, ok_est, base, smax, dt, tau, reloj, ok_rep, nucleo):
                     B = torch.maximum(Q, Es[r][h0:h1][:, :, None, None])
                 return B[..., 0].mean(dim=-1)
 
-            h0 = 0
-            while h0 < N:
-                h1 = min(h0 + h_chunk, N)
+            h0 = _HA
+            while h0 < _HB:
+                h1 = min(h0 + h_chunk, _HB)
                 try:
                     V[d0, h0:h1, :, s] = intentos(h0, h1)
                     h0 = h1

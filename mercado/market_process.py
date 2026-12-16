@@ -526,9 +526,22 @@ class MarketProcess:
                 raise ValueError(f"sortear_escenarios: `salida` es de {tuple(salida.loads.shape)} hasta el día "
                                  f"{salida.dia_max}, no de {(B, num_dias, N, N)} hasta el día {int(dia_max)}")
             loads, ltr, cuant = salida.loads, salida.ltr, salida.cuant
+        _K = float(os.environ.get("REGIMEN_K", "0"))                                      # [auditoria]
+        if _K > 0:
+            _P = float(os.environ.get("REGIMEN_P", "0.8"))
+            _s = torch.tensor([-1.0, 0.0, 1.0], device=dev)
+            _mc = torch.exp(0.5 * _K * _s); _mc = _mc / _mc.mean()
+            _mp = torch.exp(0.15 * _K * _s); _mp = _mp / _mp.mean()
+            _z = torch.randint(0, 3, (B, N), generator=generator, device=dev)
+            self._z0 = _z.clone()
         for d in range(num_dias):
             dia = (dia0 + d).clamp(max=dia_max)
             m = t["m_carg"][dia].clamp_min(1e-12)                                          # (B, N, N)
+            if _K > 0:                                                                      # [auditoria]
+                if d > 0:
+                    _cambia = torch.rand((B, N), generator=generator, device=dev) >= _P
+                    _z = torch.where(_cambia, torch.randint(0, 3, (B, N), generator=generator, device=dev), _z)
+                m = m * _mc[_z][..., None]
             r = t["r"].expand(B, N, N).contiguous()
             gamma = torch._standard_gamma(r, generator=generator) * (m / r)               # mezcla Gamma-Poisson = NegBin
             loads[:, d] = torch.poisson(gamma, generator=generator).to(torch.int32)
@@ -547,6 +560,8 @@ class MarketProcess:
             medio = interp_cuantiles_t(u4, reales.unsqueeze(-2).expand(B, N, N, 4, 6), t["pct"])
             muestra = torch.cat([reales[..., :1], medio, reales[..., 5:]], dim=-1)
             cuant[:, d] = torch.where((loads[:, d] > 0)[..., None], muestra, reales)
+            if _K > 0:                                                                      # [auditoria]
+                cuant[:, d] = cuant[:, d] * _mp[_z][..., None, None]
         if salida is None:
             clave = torch.randint(0, 2 ** 32, (B, 2), generator=generator, device=dev, dtype=torch.long)
             return Escenarios(loads=loads, clave=clave, dia0=dia0, dia_max=int(dia_max), ltr=ltr, cuant=cuant)
@@ -593,6 +608,12 @@ class MarketProcess:
         dias = np.asarray(dias, dtype=np.int64)
         m = self._m_stack[dias, nodos]                            # (B, N)
         r = self._r_lane[nodos]                                   # (B, N)
+        _K = float(os.environ.get("REGIMEN_K", "0"))                                      # [auditoria]
+        if _K > 0:
+            _mc = np.exp(0.5 * _K * np.array([-1.0, 0.0, 1.0])); _mc = _mc / _mc.mean()
+            _zf = getattr(self, "_regimen_fijo", None)
+            _zz = _zf[nodos] if _zf is not None else rng.integers(0, 3, size=len(nodos))
+            m = m * _mc[_zz][:, None]
         m_pos = np.maximum(m, 1e-12)
         return rng.negative_binomial(r, r / (r + m_pos)).astype(np.int64)
 
