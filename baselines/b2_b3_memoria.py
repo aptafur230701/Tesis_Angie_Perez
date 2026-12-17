@@ -26,7 +26,7 @@ import config
 from config import (
     COTIZACION_HORAS, COTIZACIONES_MAX_POR_NODO, MARKET_DIAS_EPISODIO, MAX_DURATION, PENALIZACION_USD, REGLA_PRECIO_BASELINES, UBDP_DT_HORAS,
 )
-from baselines.plan_episodio import PlanEstatico, planes_de_episodios
+from baselines.plan_episodio import PlanEstatico, cache_de, planes_de_episodios
 from baselines.politicas import ObsLote, _argmax_primero, _ConEstatico, _Estatico, _P, _VACIO, cotizar_regla, valor_inmediato
 from pricing import N_NIVELES, lane_reward_t
 
@@ -55,6 +55,7 @@ class _ConPlan(_ConEstatico):
         self.S = int(config.UBDP_S if S is None else S)
         self.semilla = int(config.UBDP_SEED if semilla is None else semilla)
         self._plan_est = None
+        self._cache = cache_de(modelo)       # los planes ya resueltos, compartidos con las demás políticas del mismo pronóstico
         self.planes = self.q_plan = self.casa_plan = None
 
     def firma_memoria(self) -> str:
@@ -85,9 +86,11 @@ class _ConPlan(_ConEstatico):
         idx = torch.nonzero(nuevas).flatten()
         if idx.numel() == 0:
             return
-        # Todos los planes de este paso juntos: el pronóstico y la recursión corren en la GPU, por lotes.
+        # Todos los planes de este paso juntos: el pronóstico y la recursión corren en la GPU, por lotes. Los que otra política (o una
+        # corrida anterior) ya resolvió con el mismo tablero, casa, día y creencia salen del caché y no se recalculan.
         self.planes[idx] = planes_de_episodios(self.modelo, pe, self.market, obs.mercado, idx.tolist(), obs.casa[idx].tolist(),
-                                               self.S, self.semilla, tipo=self.tipo, medio=self.tablero_medio).to(est.device)
+                                               self.S, self.semilla, tipo=self.tipo, medio=self.tablero_medio,
+                                               cache=self._cache).to(est.device)
         self.q_plan[idx], self.casa_plan[idx] = dia[idx], obs.casa[idx]
 
     def _V(self, obs: ObsLote, est: _Estatico, s: torch.Tensor) -> torch.Tensor:

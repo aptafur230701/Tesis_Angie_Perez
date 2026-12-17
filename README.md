@@ -236,6 +236,7 @@ antes lo que se quiera conservar.
 | `BANCOS_PROCESOS` | Procesos que generan el banco (por defecto, los núcleos asignados). |
 | `GENERAR_BANCOS` | `0`: `main.py` no genera el banco si falta, avisa y se detiene. |
 | `BANCO_RAM_GB` | GB hasta los que el recorte del banco a N nodos se lee a la RAM (por defecto 4). |
+| `CACHE_PLANES_GB` | GB de RAM (por defecto 2; `0` lo apaga) para los planes de B2 y B3 ya resueltos (`baselines/plan_episodio.CachePlanes`). Un plan solo depende del tablero de hoy, la casa, el día y la creencia, así que B3, `B3-1cot`, `DRL-dest+dp`, la sombra del DRL y cada celda del barrido de `validate_pricing` lo piden idéntico y se resuelve una sola vez por proceso. El resultado no cambia; lo que cambia es el tiempo: el de una variante que corre después de B3 (`B3-1cot`, `B3-mundo` con `CREENCIA=mundo`) ya no es el de calcular sus planes. B3 y B2, que se miden primero con el caché vacío, sí lo son. |
 
 ---
 

@@ -428,6 +428,55 @@ def test_planes_con_el_pronostico_del_modelo_no_dependen_del_lote(ajuste_sinteti
     assert torch.isfinite(lote).all() and (lote[:, :, est.por_dia * 4:] != 0).any()
 
 
+@pytest.mark.parametrize("tipo", ["b2", "b3"])
+def test_cache_de_planes_da_los_mismos_planes_y_no_recalcula(ajuste_sintetico, tipo):
+    """Con el caché de planes: el resultado es el de siempre, un plan ya resuelto no se vuelve a sortear ni a resolver (aunque lo pida otro
+    lote u otro orden), y cambiar la casa o la creencia es otro plan."""
+    from types import SimpleNamespace
+    from baselines.plan_episodio import CachePlanes, PlanEstatico, planes_de_episodios
+    banco, p = ajuste_sintetico
+    m, N = _modelo(p), 8
+    T, dist, diesel = _matrices(N)
+    market = SimpleNamespace(ltr_ref=1.0, a0_creida=0.0, gamma_creida=1.0, b_creida=1.0)
+    st, tt, q0s = [1, 3, 5], [2, 2, 4], [3, 3, 4]
+    TT = torch.as_tensor
+    estado = EstadoMercado(cargas=TT(np.stack([banco.loads[s, t] for s, t in zip(st, tt)]).astype(np.int64)),
+                           p50=TT(np.stack([banco.cuant[s, t][..., 2] for s, t in zip(st, tt)]).astype(np.float64)),
+                           indice=TT(np.stack([banco.indice[s, t] for s, t in zip(st, tt)]).astype(np.float64)),
+                           dow=TT(np.array([banco.dow[s, t] for s, t in zip(st, tt)])), dia=TT(np.array(q0s)))
+    est = PlanEstatico(T, dist, diesel, torch.device("cpu"))
+    args = (m, est, market, estado)
+    sin = planes_de_episodios(*args, [0, 1, 2], [1, 2, 3], 6, 7, tipo=tipo, lote=2)
+
+    cache = CachePlanes(1e9)
+    con = planes_de_episodios(*args, [0, 1, 2], [1, 2, 3], 6, 7, tipo=tipo, lote=2, cache=cache)
+    torch.testing.assert_close(con, sin, rtol=1e-5, atol=1e-3)
+    assert (cache.aciertos, cache.fallos) == (0, 3)
+
+    sorteos, original = [], m.tableros
+    m.tableros = lambda *a, **k: (sorteos.append(1), original(*a, **k))[1]
+    otro = planes_de_episodios(*args, [2, 0, 1], [3, 1, 2], 6, 7, tipo=tipo, lote=1, cache=cache)
+    assert sorteos == [] and cache.aciertos == 3                       # todo salió del caché: ni pronóstico ni DP
+    torch.testing.assert_close(otro[[1, 2, 0]], sin, rtol=1e-5, atol=1e-3)
+
+    planes_de_episodios(*args, [0], [2], 6, 7, tipo=tipo, cache=cache)                  # otra casa: otro plan
+    assert len(sorteos) == 1
+    market.a0_creida = -1.0                                                           # otra creencia: otro plan
+    planes_de_episodios(*args, [0], [1], 6, 7, tipo=tipo, cache=cache)
+    assert len(sorteos) == 2
+
+
+def test_cache_de_planes_respeta_el_tope_de_bytes():
+    from baselines.plan_episodio import CachePlanes
+    plan = lambda: torch.zeros(4, 5)                                  # 80 bytes
+    c = CachePlanes(200)
+    for k in range(5):
+        c.put(("k", k), plan())
+    assert c.bytes == 160 and c.get(("k", 0)) is None and c.get(("k", 4)) is not None     # sale el más viejo
+    c.put(("grande",), torch.zeros(100))                              # más grande que el tope: no entra
+    assert c.get(("grande",)) is None and c.bytes == 160
+
+
 def _tab_numpy(mj, s):
     t = mj._tab[s]
     return dict(A=t["A"][None, :, None, :], D=np.zeros((1, N_J, 1), dtype=np.int64), Rk=t["Rk"][None, None], P=t["P"][None, :, None, :], R0=t["R0"])

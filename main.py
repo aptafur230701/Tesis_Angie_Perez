@@ -390,7 +390,8 @@ def _entrenar_y_evaluar(NUM_NODES, cwd, EVAL_ONLY, USE_TRANSFER, EVAL_BEST_CHECK
         except Exception as e:
             _guardar_historial_fallido(output_dir, NUM_NODES, historial, time.time() - t0, e)
             raise
-        from am_training import resumen_no_finitos
+        from am_training import liberar_grafos_cuda, resumen_no_finitos
+        liberar_grafos_cuda()        # los grafos CUDA del entrenamiento no se usan más: su memoria queda libre para la evaluación
         aviso_nan = resumen_no_finitos(training_log)
         if aviso_nan:
             print(f"\n  ERROR en {NUM_NODES} nodos: {aviso_nan}")

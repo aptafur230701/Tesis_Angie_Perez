@@ -34,7 +34,8 @@ import numpy as np
 import torch
 
 from config import (
-    B3_PLANES_LOTE, COTIZACION_HORAS, COTIZACIONES_MAX_POR_NODO, HORAS_DIA_MERCADO, MARKET_DIAS_EPISODIO, MAX_DURATION, UBDP_DT_HORAS,
+    B3_PLANES_LOTE, CACHE_PLANES_GB, COTIZACION_HORAS, COTIZACIONES_MAX_POR_NODO, HORAS_DIA_MERCADO, MARKET_DIAS_EPISODIO, MAX_DURATION,
+    UBDP_DT_HORAS,
 )
 from memoria_gpu import FRAC_MEMORIA_LIBRE, es_falta_de_memoria, memoria_libre
 from pricing import (
@@ -78,6 +79,66 @@ class PlanEstatico:
         self.dist_t = torch.as_tensor(dist, dtype=torch.float64, device=dev)[..., None]       # (N, N, 1), para los rewards por nivel
         self.diesel_t = torch.as_tensor(diesel, dtype=torch.float64, device=dev)[..., None]
         self.u_niv = torch.as_tensor(U_NIVELES_ARR, dtype=torch.float64, device=dev)
+        self._huella = None
+
+    def huella(self) -> str:
+        """Huella de lo que el plan lee de la red (franjas de viaje, reward vacío, distancias, diésel, paso y dispositivo): parte de la clave
+        de `CachePlanes`. Se calcula una vez."""
+        if self._huella is None:
+            h = hashlib.sha1()
+            for x in (self.f, self.R0, self.dist_t, self.diesel_t):
+                h.update(x.detach().cpu().numpy().tobytes())
+            h.update(repr((self.dt, str(self.device))).encode())
+            self._huella = h.hexdigest()
+        return self._huella
+
+
+class CachePlanes:
+    """Planes `V[nodo, franja]` ya resueltos, en la RAM, con tope de bytes (el más viejo sale primero).
+
+    Un plan lo determinan el tablero de hoy, la casa, el día de mercado, el pronóstico, S, la semilla y la creencia (`planes_de_episodios`
+    arma la clave con eso): no depende de qué política lo pide, de la fila ni del lote. B3, B3-1cot, "DRL-dest+dp" y la sombra del DRL piden
+    los mismos planes, y el barrido de validate_pricing los pide otra vez en cada celda (cambia el mundo, no la creencia); con el caché cada
+    plan se resuelve una sola vez. Los guarda como copias en la CPU: no ocupan memoria de la GPU."""
+
+    def __init__(self, max_bytes: float):
+        self.max_bytes = float(max_bytes)
+        self._d = {}                                  # clave → tensor (N, Ns) float32 en la CPU, en orden de inserción
+        self.bytes = 0
+        self.aciertos = self.fallos = 0
+
+    def get(self, clave):
+        v = self._d.get(clave)
+        if v is None:
+            self.fallos += 1
+        else:
+            self.aciertos += 1
+        return v
+
+    def put(self, clave, v: torch.Tensor) -> None:
+        n = v.numel() * v.element_size()
+        if clave in self._d or n > self.max_bytes:
+            return
+        while self._d and self.bytes + n > self.max_bytes:
+            viejo = self._d.pop(next(iter(self._d)))
+            self.bytes -= viejo.numel() * viejo.element_size()
+        self._d[clave] = v
+        self.bytes += n
+
+
+def cache_de(modelo):
+    """El `CachePlanes` del pronóstico `modelo` (lo comparten todas las políticas que lo usan; se crea la primera vez), o None si
+    CACHE_PLANES_GB = 0."""
+    if CACHE_PLANES_GB <= 0:
+        return None
+    c = getattr(modelo, "_cache_planes", None)
+    if c is None:
+        c = CachePlanes(CACHE_PLANES_GB * 1e9)
+        try:
+            modelo._cache_planes = c
+        except AttributeError:                        # un modelo que no admite atributos: sin caché
+            return None
+    return c
 
 
 def _semilla_plan(semilla_base: int, q0: int, casa: int, cargas_fila) -> int:
@@ -264,7 +325,7 @@ def _cubeta(n: int, e_max: int) -> int:
 
 
 def planes_de_episodios(modelo, est: PlanEstatico, market, estado, filas, casas, S: int, semilla_base: int, tipo: str = "b3",
-                        lote: int = None, medio: bool = False) -> torch.Tensor:
+                        lote: int = None, medio: bool = False, cache: CachePlanes = None) -> torch.Tensor:
     """`(len(filas), N, Ns)` float32: el plan de cada (fila, casa) de `estado`, `V[nodo, franja]` de la casa con una sola salida, de B3
     (`tipo="b3"`, `calcular_planes_b3`) o de B2 (`tipo="b2"`, `calcular_planes_b2`).
 
@@ -275,7 +336,11 @@ def planes_de_episodios(modelo, est: PlanEstatico, market, estado, filas, casas,
     se pasa a numpy una sola vez, solo las filas pedidas (la descomposición del tablero observado y la semilla).
 
     `medio=True` (solo B3; diagnóstico "B3-tablero-medio"): los S sorteos se colapsan en un tablero medio (`_tablero_medio`) y la DP
-    corre sobre ese único tablero."""
+    corre sobre ese único tablero.
+
+    `cache` (`cache_de`): los planes ya resueltos se leen de ahí y solo se calculan los que faltan. La clave de una fila es todo lo que
+    determina su plan: el tipo, `medio`, S, la semilla base, la red (`est.huella`), la creencia del mercado, el día q0, la casa y el
+    tablero de hoy (cargas, mediana, índice, día de la semana). El resultado es el mismo con y sin caché."""
     if tipo not in ("b2", "b3"):
         raise ValueError(f"tipo de plan desconocido: {tipo!r}")
     if medio and tipo != "b3":
@@ -290,15 +355,32 @@ def planes_de_episodios(modelo, est: PlanEstatico, market, estado, filas, casas,
     semillas = [_semilla_plan(semilla_base, q0s[i], casas[i], est_np.cargas[i]) for i in range(n)]
     Ls = [max(MARKET_DIAS_EPISODIO - int(q), 1) for q in q0s]
     K, N, dev = est.u_niv.numel(), est.N, est.device
+    out = torch.zeros((n, N, est.Ns), dtype=torch.float32, device=dev)
+
+    # Los planes que el caché ya tiene se copian; solo se calculan los demás (`faltan`).
+    faltan, claves = list(range(n)), None
+    if cache is not None:
+        base = (tipo, bool(medio), int(S), int(semilla_base), est.huella(), float(market.ltr_ref), float(market.a0_creida),
+                float(market.b_creida), float(market.gamma_creida))
+        claves = []
+        for i in range(n):
+            tablero = hashlib.sha1()
+            for c in ("cargas", "p50", "indice"):
+                tablero.update(np.ascontiguousarray(getattr(est_np, c)[i]).tobytes())
+            claves.append(base + (int(q0s[i]), casas[i], int(est_np.dow[i]), tablero.digest()))
+        previos = [cache.get(c) for c in claves]
+        hechos = [i for i in range(n) if previos[i] is not None]
+        if hechos:
+            out[torch.as_tensor(hechos, device=dev)] = torch.stack([previos[i] for i in hechos]).to(dev)
+        faltan = [i for i in range(n) if previos[i] is None]
 
     # Lotes: por día q0 (el barrido, la fila de tableros y s_min dependen de él), de hasta e_max planes.
-    e_max = n if tipo == "b2" else max(1, int(lote or B3_PLANES_LOTE))
+    e_max = max(len(faltan), 1) if tipo == "b2" else max(1, int(lote or B3_PLANES_LOTE))
     if tipo == "b3" and dev.type == "cuda":
         por_plan = MARKET_DIAS_EPISODIO * (N * S * N * (1 + 4 * K) + N * S * K * 4)        # bytes de A, Rk y P de un plan (L máximo)
         e_max = max(1, min(e_max, int(FRAC_MEMORIA_LIBRE * memoria_libre(dev) // (1.6 * por_plan))))
-    out = torch.zeros((n, N, est.Ns), dtype=torch.float32, device=dev)
-    for q0 in sorted(set(q0s.tolist())):
-        pos_q0 = [i for i in range(n) if q0s[i] == q0]
+    for q0 in sorted({int(q0s[i]) for i in faltan}):
+        pos_q0 = [i for i in faltan if q0s[i] == q0]
         for k in range(0, len(pos_q0), e_max):
             pos = pos_q0[k:k + e_max]
             L, m = Ls[pos[0]], len(pos)
@@ -321,6 +403,11 @@ def planes_de_episodios(modelo, est: PlanEstatico, market, estado, filas, casas,
                 casas_lote = [casas[i] for i in pos] + [0] * (Ep - m)                   # los planes de relleno se descartan
                 V = calcular_planes_b3(est, tab, casas_lote, q0, s_min=s_min)
                 del tab
-            out[torch.as_tensor(pos, device=dev)] = V[:m]
+            pos_t = torch.as_tensor(pos, device=dev)
+            out[pos_t] = V[:m]
             del V
+            if cache is not None:
+                nuevos = out[pos_t].cpu()                                               # una sola copia por lote
+                for e, i in enumerate(pos):
+                    cache.put(claves[i], nuevos[e].clone())
     return out

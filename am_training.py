@@ -79,6 +79,24 @@ def _liberar_memoria() -> None:
         torch.cuda.empty_cache()
 
 
+def liberar_grafos_cuda() -> None:
+    """Al terminar un entrenamiento, antes de evaluar o de pasar al tamaño siguiente en el mismo proceso: suelta los CUDA graphs que dejó
+    torch.compile (modo "reduce-overhead": el update PPO y el tronco del rollout). Cada grabación guarda su memoria en un pool propio que
+    `torch.cuda.empty_cache()` no toca y que la evaluación (que dimensiona sus bloques con la memoria libre) no puede usar. Nada de lo que
+    corre después usa lo compilado del entrenamiento (la evaluación no compila lo mismo y un tamaño nuevo recompila). No cambia ningún
+    resultado; si esta versión de torch no tiene la función, solo vacía el caché."""
+    gc.collect()
+    if not torch.cuda.is_available():
+        return
+    try:
+        from torch._inductor.cudagraph_trees import reset_cudagraph_trees
+        reset_cudagraph_trees()
+    except Exception:                       # noqa: BLE001 — otra versión de torch o sin grafos grabados
+        pass
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
 def _imprimir_memoria(etapa: str) -> None:
     """Memoria máxima de GPU hasta `etapa` (lo que usó PyTorch, con los pools de los CUDA graphs) contra el total: el
     margen que queda. Sin GPU, nada."""

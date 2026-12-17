@@ -422,6 +422,10 @@ UBDP_S          = 1000    # sorteos del pronóstico de cada día de mercado de u
 UBDP_SEED       = 20261018   # semilla base de los sorteos del pronóstico de los planes
 # Los planes de los episodios que los necesitan en el mismo paso se calculan en lotes en la GPU.
 B3_PLANES_LOTE      = int(os.environ.get("B3_PLANES_LOTE", "32"))      # planes de B3 por lote (se recorta a la memoria libre)
+# Un plan es función pura del tablero de hoy, la casa, el día y la creencia (no de la política que lo pide ni de la trayectoria): B3, B3-1cot,
+# "DRL-dest+dp", la sombra del DRL y cada celda del barrido de validate_pricing piden los MISMOS planes. Los ya resueltos se guardan en la
+# RAM (baselines/plan_episodio.CachePlanes) hasta estos GB y no se recalculan; 0 lo apaga. Un plan pesa N · 309 · 4 bytes (194 nodos: 240 KB).
+CACHE_PLANES_GB     = float(os.environ.get("CACHE_PLANES_GB", "2"))
 # Variantes de diagnóstico de B3 (B3-1cot, B3-tablero-medio, B3-mundo: baselines/b2_b3_memoria.py): cada una quita una pieza de
 # B3 para medir cuánto aporta. Se calculan con los baselines (cada una tarda lo que B3) y se reportan aparte, como diagnóstico.
 # B3_VARIANTES=0 las salta.
