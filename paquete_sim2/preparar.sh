@@ -74,7 +74,7 @@ try:
         p = torch.cuda.get_device_properties(i)
         print(f"[ok]    GPU {i}: {p.name}, {p.total_memory / 2**30:.0f} GB")
         if p.total_memory / 2**30 < 23:
-            print("[aviso] menos de 24 GB: el LEEME estima que 200 hubs necesita una GPU de 24 GB o mas")
+            print("[aviso] menos de 24 GB: se recomienda una GPU de 24 GB o mas para 200 hubs")
 except Exception:
     pass
 EOF
