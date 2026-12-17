@@ -60,6 +60,8 @@ python -m pip install numpy==2.2.6 pandas==2.3.3 scipy==1.15.3 matplotlib==3.10.
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"   # debe decir True
 ```
 
+Todos los scripts llaman al intérprete como `python`. Si en el clúster solo existe `python3`, definir antes de todo lo demás `export PYTHON=python3` (lo leen `preparar.sh`, `correr.sh` y `correr_gpu.sh`). Hay que dejarlo definido en cada terminal y dentro de cada trabajo de Slurm.
+
 ### 4.2 Preparar las carpetas de trabajo
 
 ```bash
@@ -119,7 +121,7 @@ Para correr solo algunas fases, por ejemplo la 1: `FASES="1" GPUS="0" nohup bash
 #SBATCH --job-name=sim2
 #SBATCH --partition=<partición con GPU de alta memoria>
 #SBATCH --gres=gpu:1                # o gpu:N si se usan N cadenas a la vez
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=16          # 4 por GPU usada, como mínimo
 #SBATCH --mem=64G                   # unos 40 GB por cada GPU usada, como mínimo
 #SBATCH --time=<el máximo permitido>
 #SBATCH --output=sim2_%j.out
@@ -128,6 +130,8 @@ export REPO=<sim2_trabajo>/repo_sim2 REPO200=<sim2_trabajo>/repo_sim2_200
 cd <sim2_trabajo>/paquete_sim2
 GPUS="0" bash plan_corridas.sh
 ```
+
+Los hilos de CPU de cada entrenamiento se toman de `--cpus-per-task` (o de la cuota del contenedor). Si se usan varias GPU en un mismo trabajo, las cadenas comparten esos hilos: para que no se sobresuscriban, repartirlos con `HILOS`, por ejemplo con 4 GPU y `--cpus-per-task=16`, `HILOS=4 GPUS="0 1 2 3" bash plan_corridas.sh`. Los hilos solo afectan a la velocidad, no a los parámetros del experimento.
 
 Es normal que el plan completo necesite varios trabajos seguidos: ver [sección 7](#7-si-algo-falla-o-se-corta).
 
