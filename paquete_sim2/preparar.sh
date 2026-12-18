@@ -28,9 +28,9 @@ echo "== 1. Comprobando que este clon es fb5884d + sim2.patch y nada mas =="
 git -C "$CLON" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fallo "$CLON no es un clon de git (clonalo con: git clone -b sim2 <url>)"
 [ -z "$(git -C "$CLON" status --porcelain)" ] || fallo "el clon tiene cambios sin commitear; no se puede garantizar que sea el commit del tutor"
 git -C "$CLON" merge-base --is-ancestor fb5884d HEAD 2>/dev/null || fallo "fb5884d no esta en la historia de esta rama"
-cambiados=$(git -C "$CLON" diff --name-only fb5884d HEAD -- . ':!paquete_sim2' ':!README.md' | wc -l)
+cambiados=$(git -C "$CLON" diff --name-only fb5884d HEAD -- . ':!paquete_sim2' ':!README.md' ':!.gitignore' | wc -l)
 [ "$cambiados" -eq 8 ] || fallo "se esperaban 8 archivos distintos de fb5884d y hay $cambiados"
-diff <(git -C "$CLON" diff fb5884d HEAD -- . ':!paquete_sim2' ':!README.md' | grep -v '^index ') <(grep -v '^index ' "$AQUI/sim2.patch") >/dev/null \
+diff <(git -C "$CLON" diff fb5884d HEAD -- . ':!paquete_sim2' ':!README.md' ':!.gitignore' | grep -v '^index ') <(grep -v '^index ' "$AQUI/sim2.patch") >/dev/null \
   || fallo "el codigo de la rama NO coincide con sim2.patch"
 ok "commit $(git -C "$CLON" log -1 --format=%h) = fb5884d + sim2.patch (8 archivos, identico al parche)"
 
