@@ -694,7 +694,8 @@ def _leer_precios(argv: list, entorno: dict) -> list:
 def _imprimir_entorno() -> None:
     """Hardware y modo de cómputo al inicio del log (para saber, al leer un log, en qué máquina y con qué numérica
     corrió)."""
-    from config import PRECISION_MIXTA, PRECISION_MIXTA_DTYPE, COMPILAR_PPO, COMPILAR_ROLLOUT, ROLLOUT_GRAFO, MODO_COMPILAR
+    from config import (PRECISION_MIXTA, PRECISION_MIXTA_DTYPE, COMPILAR_PPO, COMPILAR_ROLLOUT, ROLLOUT_GRAFO, MODO_COMPILAR,
+                        ENCODER_FP32)
     print(f"torch {torch.__version__} | Python {sys.version.split()[0]} | CPUs visibles: {os.cpu_count()} | "
           f"hilos de torch: {torch.get_num_threads()}")
     if DEVICE.type == "cuda":
@@ -703,6 +704,8 @@ def _imprimir_entorno() -> None:
               f"visibles | precisión mixta: {PRECISION_MIXTA_DTYPE if PRECISION_MIXTA else 'no'} | compilar PPO: "
               f"{COMPILAR_PPO} ({MODO_COMPILAR}) | rollout grabado: {ROLLOUT_GRAFO} | rollout compilado: "
               f"{COMPILAR_ROLLOUT}", flush=True)
+        print(f"encoder en float32: {ENCODER_FP32} | matmul float32: "
+              f"{'TF32' if torch.get_float32_matmul_precision() == 'high' else 'float32 completo'}", flush=True)
     else:
         print("GPU: ninguna (CPU: tamaños de prueba, no son resultados)", flush=True)
 

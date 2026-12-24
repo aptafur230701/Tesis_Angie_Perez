@@ -814,3 +814,16 @@ def test_el_producto_va_en_16_bits_solo_si_q_y_k_vienen_normalizados(acotados, d
         s = compatibilidad(Q, K, torch.zeros(2, 4, 6, 6), acotados=acotados)
     assert s.dtype == dtype
     torch.testing.assert_close(s.float(), Q @ K.transpose(-2, -1) / 8 ** 0.5, rtol=1e-2, atol=1e-2)
+
+
+@pytest.mark.parametrize("en_gpu, activo, esperado", [(True, True, "high"), (True, False, "highest"), (False, True, "highest")])
+def test_tf32_solo_se_habilita_en_gpu_y_si_se_pide(en_gpu, activo, esperado):
+    """TF32 acelera las matmul de float32 (el encoder va en float32) con el mismo rango, así que no reintroduce el
+    desborde de fp16; en CPU no hace nada."""
+    import config
+    previo = torch.get_float32_matmul_precision()
+    try:
+        config.configurar_tf32(en_gpu, activo)
+        assert torch.get_float32_matmul_precision() == esperado
+    finally:
+        torch.set_float32_matmul_precision(previo)

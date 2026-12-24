@@ -70,6 +70,16 @@ PRECIO_FP32 = os.environ.get("PRECIO_FP32", "1") == "1"
 # que 65 504 se vuelve infinito y la LayerNorm siguiente la convierte en NaN ("[NaN] embeddings" con CHECK_TENSORS=1, N=150
 # tras ~3500 updates). Es la parte pesada del rollout: cuesta tiempo. ENCODER_FP32=0 devuelve el comportamiento anterior.
 ENCODER_FP32 = os.environ.get("ENCODER_FP32", "1") == "1"
+
+
+def configurar_tf32(en_gpu: bool, activo: bool) -> None:
+    """TF32 en las matmul de float32 (tensor cores de Ampere o posteriores; en V100 no existe y no hace nada). Conserva el
+    rango de float32 (no desborda como fp16) y pierde mantisa (10 bits, como fp16), lo que compensa el costo del encoder
+    en float32. Afecta también a la validación y a la evaluación final. TF32_MATMUL=0 la apaga."""
+    torch.set_float32_matmul_precision("high" if en_gpu and activo else "highest")
+
+
+configurar_tf32(EN_GPU, os.environ.get("TF32_MATMUL", "1") == "1")
 if PRECISION_MIXTA_DTYPE not in ("fp16", "bf16"):
     raise ValueError(f"PRECISION_MIXTA_DTYPE={PRECISION_MIXTA_DTYPE!r}: usa fp16 o bf16")
 
