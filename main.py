@@ -640,6 +640,8 @@ def _limpiar_salidas_previas(node_sizes: list, cwd: str) -> None:
                 shutil.rmtree(ruta) if os.path.isdir(ruta) else os.remove(ruta)
                 borrados.append(os.path.relpath(ruta, cwd))
         for ruta in glob.glob(os.path.join(cwd, "checkpoints", f"am_checkpoint_{N}nodes*.pt")):
+            if ruta.endswith("_resume.pt"):     # la reanudación de una corrida que murió: la usa el entrenamiento al arrancar
+                continue
             os.remove(ruta)
             borrados.append(os.path.relpath(ruta, cwd))
     if borrados:
@@ -661,6 +663,8 @@ def _limpiar_brazos(node_sizes: list, nombres: list, cwd: str) -> None:
                 shutil.rmtree(res)
                 borrados.append(os.path.relpath(res, cwd))
             for ruta in glob.glob(os.path.join(cwd, "checkpoints", nombre, f"am_checkpoint_{N}nodes*.pt")):
+                if ruta.endswith("_resume.pt"):     # ver _limpiar_salidas_previas
+                    continue
                 os.remove(ruta)
                 borrados.append(os.path.relpath(ruta, cwd))
         ruta = os.path.join(cwd, "results", f"{N}nodes", f"ablacion_{N}nodos.xlsx")

@@ -229,6 +229,20 @@ def test_una_corrida_normal_no_borra_los_brazos(tmp_path):
     assert {a for a in brazos + propios if (tmp_path / a).exists()} == set(brazos)
 
 
+def test_la_limpieza_de_arranque_no_borra_el_archivo_de_reanudacion(tmp_path):
+    """Una corrida que se relanza tras morir debe encontrar su `_resume.pt`: la limpieza de salidas previas (que borra
+    am_checkpoint_<N>nodes*.pt) no puede llevárselo, ni en la corrida normal ni en un brazo de la ablación."""
+    resume = ("checkpoints/am_checkpoint_20nodes_resume.pt", "checkpoints/precio_mediana/am_checkpoint_20nodes_resume.pt")
+    resto = ("checkpoints/am_checkpoint_20nodes_best.pt", "checkpoints/precio_mediana/am_checkpoint_20nodes_best.pt")
+    for a in resume + resto:
+        (tmp_path / a).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / a).write_text("x")
+    main._limpiar_salidas_previas([20], str(tmp_path))
+    main._limpiar_brazos([20], ["precio_mediana"], str(tmp_path))
+    assert all((tmp_path / a).exists() for a in resume)                     # la reanudación sobrevive
+    assert not (tmp_path / resto[0]).exists() and not (tmp_path / resto[1]).exists()   # lo demás se limpia como antes
+
+
 def test_cargar_checkpoint_con_otra_regla_falla(tmp_path):
     torch.save({"agent": {}, "critic": {}, "precio": "miope"}, tmp_path / "am_checkpoint_20nodes.pt")
     with pytest.raises(ValueError, match="miope"):
