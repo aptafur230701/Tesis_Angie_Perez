@@ -331,6 +331,21 @@ _CERO = {"destino_sin_validos": 0, "precio_sin_validas": 0, "destino_no_finito":
          "entrada_no_finita": 0}
 
 
+def test_el_modo_de_diagnostico_acepta_un_lote_sin_filas_muestreadas(d10, monkeypatch):
+    """Con CHECK_TENSORS=1 la validación de torch.distributions revienta con "cannot reshape tensor of 0 elements" si el
+    lote es vacío; el rollout lo produce (todo el lote en modo greedy: logits[:0]), y el modo de diagnóstico se caía al
+    primer rollout en vez de buscar el NaN."""
+    import model.debug_utils as debug_mod
+    import model.decoder as decoder_mod
+    for modulo in (decoder_mod, debug_mod):             # cada módulo importó su propia copia de la bandera
+        monkeypatch.setattr(modulo, "CHECK_TENSORS", True)
+    dec = _decisiones(d10)[0].decoder
+    assert dec._categorica(torch.zeros(0, 7), "vacío").batch_shape == (0,)
+    assert dec._categorica(torch.zeros(3, 7), "con filas").batch_shape == (3,)      # y valida igual si hay filas
+    with pytest.raises(RuntimeError, match="NaN"):
+        dec._categorica(torch.full((3, 7), float("nan")), "malo")                   # sigue detectando NaN
+
+
 def test_el_rollout_sanea_las_filas_malas_y_las_cuenta_en_vez_de_abortar(d10):
     """Una fila sin ningún destino válido deja la distribución en NaN y el multinomial aborta (en la GPU, con un assert
     asíncrono que deja el contexto de CUDA muerto y no dice dónde nació). Antes de muestrear, el decoder cambia esas

@@ -359,7 +359,8 @@ class AttentionDecoder(nn.Module):
         logits = logits.float()
         if CHECK_TENSORS:
             check_tensor(tag, F.softmax(logits, dim=-1))
-        return Categorical(logits=logits, validate_args=CHECK_TENSORS)
+        # Un lote vacío (todo el rollout en modo greedy: logits[:0]) no se puede validar: torch revienta al reordenar 0 filas.
+        return Categorical(logits=logits, validate_args=CHECK_TENSORS and logits.shape[0] > 0)
 
     def _dist_precio(self, context, glimpse, embeddings, destinos, opciones, cot, contar: bool = False) -> Categorical:
         """Distribución de la opción de precio para el destino `destinos` (batch,), con la máscara
