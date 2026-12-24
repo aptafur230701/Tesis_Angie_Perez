@@ -66,6 +66,10 @@ PRECISION_MIXTA_DTYPE = os.environ.get("PRECISION_MIXTA_DTYPE", "fp16").lower()
 # "probability tensor contains either inf, nan or element < 0" (N ≥ 150 en las V100). Es una MLP chica: casi no cuesta
 # tiempo. PRECIO_FP32=0 devuelve el comportamiento anterior (la cabeza en 16 bits), solo para reproducir el fallo.
 PRECIO_FP32 = os.environ.get("PRECIO_FP32", "1") == "1"
+# El encoder (atención, FFN y sesgo de aristas) en float32 dentro de la precisión mixta. Con fp16 una activación mayor
+# que 65 504 se vuelve infinito y la LayerNorm siguiente la convierte en NaN ("[NaN] embeddings" con CHECK_TENSORS=1, N=150
+# tras ~3500 updates). Es la parte pesada del rollout: cuesta tiempo. ENCODER_FP32=0 devuelve el comportamiento anterior.
+ENCODER_FP32 = os.environ.get("ENCODER_FP32", "1") == "1"
 if PRECISION_MIXTA_DTYPE not in ("fp16", "bf16"):
     raise ValueError(f"PRECISION_MIXTA_DTYPE={PRECISION_MIXTA_DTYPE!r}: usa fp16 o bf16")
 

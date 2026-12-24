@@ -346,6 +346,53 @@ def test_el_modo_de_diagnostico_acepta_un_lote_sin_filas_muestreadas(d10, monkey
         dec._categorica(torch.full((3, 7), float("nan")), "malo")                   # sigue detectando NaN
 
 
+def _encoder_chico(monkeypatch):
+    import model.debug_utils as debug_mod
+    import model.encoder as encoder_mod
+    for modulo in (encoder_mod, debug_mod):
+        monkeypatch.setattr(modulo, "CHECK_TENSORS", True)
+    torch.manual_seed(0)
+    enc = encoder_mod.AttentionEncoder(d_input=N_NODE_FEATURES, d_h=32, n_heads=4, n_layers=2, d_ff=64, aristas=True)
+    nodos = torch.rand(2, 5, N_NODE_FEATURES)
+    aristas = torch.rand(2, 5, 5, encoder_mod.N_EDGE_FEATURES)
+    return enc, nodos, aristas
+
+
+def test_el_encoder_con_chequeos_nombra_la_etapa_donde_nace_el_nan(monkeypatch):
+    """Con CHECK_TENSORS=1 un NaN en `embeddings` no decía de dónde venía (las features de nodo se validan, las de aristas
+    no, y las ramas del encoder tampoco). Ahora el error nombra la primera etapa mala."""
+    enc, nodos, aristas = _encoder_chico(monkeypatch)
+    enc(nodos, aristas)                                                          # sano: no dice nada
+    mala = aristas.clone()
+    mala[0, 1, 2, 3] = float("nan")
+    with pytest.raises(RuntimeError, match=r"aristas canal 3 \(margen"):          # y dice el canal: 3 = margen de hoy
+        enc(nodos, mala)
+    with torch.no_grad():
+        enc.layers[1].ffn[2].weight[0, 0] = float("nan")                         # la FFN de la 2ª capa
+    with pytest.raises(RuntimeError, match=r"capa 1.*FFN"):
+        enc(nodos, aristas)
+
+
+@pytest.mark.parametrize("fp32, esperado", [(True, torch.float32), (False, torch.bfloat16)])
+def test_el_encoder_calcula_en_float32_aunque_haya_precision_mixta(monkeypatch, fp32, esperado):
+    """Con precisión mixta en fp16 una activación mayor que 65 504 se vuelve infinito en las ramas del encoder (atención,
+    FFN, sesgo de aristas) y la LayerNorm siguiente la convierte en NaN: el fallo de N ≥ 150 tras miles de updates. Con
+    ENCODER_FP32 el encoder y el sesgo de aristas calculan en float32 dentro del autocast (en CPU se prueba con bf16)."""
+    import config
+    import model.encoder as encoder_mod
+    monkeypatch.setattr(config, "ENCODER_FP32", fp32)
+    torch.manual_seed(0)
+    enc = encoder_mod.AttentionEncoder(d_input=N_NODE_FEATURES, d_h=32, n_heads=4, n_layers=2, d_ff=64, aristas=True)
+    vistos = {}
+    for nombre, modulo in (("ffn", enc.layers[1].ffn[2]), ("mha", enc.layers[0].mha.W_o), ("sesgo", enc.edge_bias.net[2])):
+        modulo.register_forward_hook(lambda m, i, o, nombre=nombre: vistos.__setitem__(nombre, o.dtype))
+    nodos, aristas = torch.rand(2, 5, N_NODE_FEATURES), torch.rand(2, 5, 5, encoder_mod.N_EDGE_FEATURES)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        emb, graf = enc(nodos, aristas)
+    assert vistos == {"ffn": esperado, "mha": esperado, "sesgo": esperado}
+    assert emb.dtype == esperado and torch.isfinite(emb).all()
+
+
 def test_el_rollout_sanea_las_filas_malas_y_las_cuenta_en_vez_de_abortar(d10):
     """Una fila sin ningún destino válido deja la distribución en NaN y el multinomial aborta (en la GPU, con un assert
     asíncrono que deja el contexto de CUDA muerto y no dice dónde nació). Antes de muestrear, el decoder cambia esas

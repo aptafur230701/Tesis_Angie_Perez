@@ -113,6 +113,7 @@ from config import (
     CHECK_TENSORS, USE_EDGE_ATTENTION, ACEPTACION_A_MAX, SENALES_RED, FEATURES_REGRESO,
     COTIZACION_HORAS,
 )
+from model.debug_utils import check_tensor
 from pricing import N_NIVELES, U_NIVELES_ARR, indice_nivel, prob_ganar_t, valor_reintentos_t
 
 # Número de features por nodo — debe coincidir con build_node_features_batch()
@@ -140,6 +141,7 @@ _ARISTAS_HOY = (2, 3)                          # cargas y margen de hoy de la la
 
 # Features por arista j→l para el sesgo de atención del encoder (build_edge_features_batch, EdgeBias).
 N_EDGE_FEATURES = 6
+_CANALES_ARISTA = ("duración", "factible", "cargas de hoy", "margen de hoy", "valor esperado", "vuelve a casa")  # solo para mensajes
 
 # Features de contexto de la cotización (último bloque de ContextNetwork): ubicacion_normalizada(a) del nodo actual
 # y rechazos en esta visita / COTIZACIONES_MAX_POR_NODO. En cero fuera del modo cotización.
@@ -473,11 +475,18 @@ class TransformerEncoderLayer(nn.Module):
         )
         self.norm2 = nn.LayerNorm(d_h)
         self.dropout = nn.Dropout(dropout)
+        self.idx = 0              # lugar de la capa en el encoder (AttentionEncoder lo asigna): solo para los mensajes
 
     def forward(self, x: torch.Tensor, sesgo: torch.Tensor = None) -> torch.Tensor:
         if self.pre_norm:
-            x = x + self.dropout(self.mha(self.norm1(x), sesgo))
-            x = x + self.dropout(self.ffn(self.norm2(x)))
+            rama = self.dropout(self.mha(self.norm1(x), sesgo))
+            if CHECK_TENSORS:                                   # solo para diagnosticar un NaN/Inf: dice en qué rama nace
+                check_tensor(f"encoder capa {self.idx}: MHA", rama)
+            x = x + rama
+            rama = self.dropout(self.ffn(self.norm2(x)))
+            if CHECK_TENSORS:
+                check_tensor(f"encoder capa {self.idx}: FFN", rama)
+            x = x + rama
         else:
             x = self.norm1(x + self.mha(x, sesgo))
             x = self.norm2(x + self.ffn(x))
@@ -551,16 +560,38 @@ class AttentionEncoder(nn.Module):
             for _ in range(n_layers)
         ])
         self.norm_out = nn.LayerNorm(d_h)
+        for k, capa in enumerate(self.layers):
+            capa.idx = k
         # Después de las demás capas: su inicialización (RNG global) queda igual que sin aristas.
         self.edge_bias = EdgeBias(n_layers, n_heads) if aristas else None
 
     def forward(self, node_features: torch.Tensor, aristas: torch.Tensor = None):
-        """aristas: (batch, N, N, N_EDGE_FEATURES) de build_edge_features_batch, o None (sin sesgo de aristas)."""
+        """aristas: (batch, N, N, N_EDGE_FEATURES) de build_edge_features_batch, o None (sin sesgo de aristas).
+
+        Con config.ENCODER_FP32 todo el encoder (proyección, atención, FFN y sesgo de aristas) calcula en float32 aunque
+        haya precisión mixta: en fp16 una activación mayor que 65 504 se vuelve infinito y la LayerNorm la deja en NaN."""
+        if not config.ENCODER_FP32:
+            return self._calcular(node_features, aristas)
+        with torch.autocast(device_type=node_features.device.type, enabled=False):
+            return self._calcular(node_features.float(), None if aristas is None else aristas.float())
+
+    def _calcular(self, node_features: torch.Tensor, aristas: torch.Tensor = None):
+        if CHECK_TENSORS:                    # solo para diagnosticar un NaN/Inf: la primera etapa mala da el nombre
+            check_tensor("encoder: features de nodo", node_features)
+            if aristas is not None:
+                for c, nombre in enumerate(_CANALES_ARISTA):
+                    check_tensor(f"encoder: aristas canal {c} ({nombre})", aristas[..., c])
         x = self.input_proj(node_features)   # (batch, N, d_h)
+        if CHECK_TENSORS:
+            check_tensor("encoder: proyección de entrada", x)
         sesgos = (self.edge_bias(aristas) if self.edge_bias is not None and aristas is not None
                   else [None] * len(self.layers))
+        if CHECK_TENSORS and self.edge_bias is not None and aristas is not None:
+            check_tensor("encoder: sesgo de aristas", sesgos)
         for layer, sesgo in zip(self.layers, sesgos):
             x = layer(x, sesgo)              # (batch, N, d_h)
+            if CHECK_TENSORS:
+                check_tensor(f"encoder capa {layer.idx}", x)
         if self.pre_norm:
             x = self.norm_out(x)
         graph_emb = x.mean(dim=1)            # (batch, d_h)
