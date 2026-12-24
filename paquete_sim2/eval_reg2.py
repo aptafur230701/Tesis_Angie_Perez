@@ -1,4 +1,5 @@
-"""DRL contra la DP de promedios, en los mismos escenarios de prueba (salida en octubre, semilla MARKET_SEED_EVAL).
+"""Version del 19-dic: agrega B1 (mejor tramo inmediato) y B2 (plan con promedios). EVAL_BASES="" las quita.
+DRL contra la DP de promedios, en los mismos escenarios de prueba (salida en octubre, semilla MARKET_SEED_EVAL).
 
 La DP se arma con el mismo mercado (regimenes incluidos si REGIMEN_K > 0, S = 1000): conoce la distribucion completa,
 pero no el regimen del dia. La tabla queda en cache (tabla_<TAG>_<N>_K<K>.npz junto a este archivo).
@@ -39,6 +40,8 @@ res, kpi = {}, {}
 
 def corre(nombre, agente, metodo):
     ctx = ev.ContextoEval(agente, market, tabla_k, tm, dist, diesel, N, avail, p95)
+    if metodo == "B2":   # su tabla de promedios se arma antes de evaluar
+        ctx.politicas["B2"].preparar(ctx.env.device)
     marg, _ = vp._correr(ctx, casos, (metodo,))
     marg = marg.set_index("escenario")
     res[nombre] = marg["margen"]
@@ -48,6 +51,8 @@ def corre(nombre, agente, metodo):
 
 
 corre("DP", None, "B3")
+for b in [x for x in os.environ.get("EVAL_BASES", "B1,B2").split(",") if x]:   # B1 y B2 de la tesis
+    corre(b, None, b)
 for arg in sys.argv[3:]:
     et, ck = arg.split("=", 1)
     agent, _ = load_checkpoint_compatible(ck, N, AM_D_H, AM_N_HEADS, AM_N_LAYERS, AM_D_FF, verbose=False)
