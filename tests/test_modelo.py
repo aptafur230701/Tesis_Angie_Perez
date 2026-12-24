@@ -16,6 +16,7 @@ Entradas y salidas del agente (model/, greedy_rollout.py, transfer_learning.py),
 import numpy as np
 import pytest
 import torch
+from torch.distributions import Categorical
 
 from config import (MAX_DURATION, LOADS_EXPECTED_CLIP, COTIZACIONES_MAX_POR_NODO,
                     REWARD_SCALE_FACTOR, TIME_VIOLATION_PENALTY, DEVICE,
@@ -326,6 +327,62 @@ def test_act_mixto_muestrea_las_primeras_y_argmax_el_resto(d10):
         assert torch.equal(j[n:], jg[n:]) and torch.equal(o[n:], og[n:])
 
 
+_CERO = {"destino_sin_validos": 0, "precio_sin_validas": 0, "destino_no_finito": 0, "precio_no_finito": 0,
+         "entrada_no_finita": 0}
+
+
+def test_el_rollout_sanea_las_filas_malas_y_las_cuenta_en_vez_de_abortar(d10):
+    """Una fila sin ningún destino válido deja la distribución en NaN y el multinomial aborta (en la GPU, con un assert
+    asíncrono que deja el contexto de CUDA muerto y no dice dónde nació). Antes de muestrear, el decoder cambia esas
+    filas por logits iguales y las cuenta (sin sincronizar la GPU); el ciclo de entrenamiento lee el contador una vez
+    por update y corta con un error de Python. Con filas sanas el contador queda en cero y el contador no es del
+    checkpoint."""
+    agent, h, emb, mask, op, cot = _decisiones(d10)
+    dec = agent.decoder
+    assert not any("diag" in k for k in dec.state_dict())
+    with torch.no_grad():
+        dec.act_cotizacion(h, emb, mask, op, cot)
+        assert dec.leer_diagnostico() == _CERO
+        mala = mask.clone()
+        mala[:3] = False                                       # tres filas sin ningún destino
+        j, o, lp, _, _ = dec.act_cotizacion(h, emb, mala, op, cot)        # no aborta
+        assert torch.isfinite(lp[3:]).all()
+        d = dec.leer_diagnostico()
+        assert d["destino_sin_validos"] == 3 and d["destino_no_finito"] == 0
+        assert dec.leer_diagnostico() == _CERO                            # leer reinicia
+        mala_o = op.clone()
+        mala_o[torch.arange(h.shape[0]), :, :] = False                    # ninguna opción de precio en ningún destino
+        dec.act_mixto(h, emb, mask, mala_o, cot, h.shape[0])
+        assert dec.leer_diagnostico()["precio_sin_validas"] == h.shape[0]
+
+
+def test_el_rollout_cuenta_logits_no_finitos_y_entradas_no_finitas(d10):
+    agent, h, emb, mask, op, cot = _decisiones(d10)
+    dec = agent.decoder
+    with torch.no_grad():
+        h_mal = h.clone()
+        h_mal[2] = float("nan")                                # el contexto de una fila ya llega con NaN
+        dec.act_cotizacion(h_mal, emb, mask, op, cot)
+        d = dec.leer_diagnostico()
+        assert d["entrada_no_finita"] >= 1 and d["destino_no_finito"] >= 1
+        emb_mal = emb.clone()
+        emb_mal[0, :, 0] = float("inf")
+        dec.act_mixto(h, emb_mal, mask, op, cot, 5)
+        assert dec.leer_diagnostico()["entrada_no_finita"] >= 1
+
+
+def test_con_filas_sanas_el_saneado_no_cambia_ni_el_muestreo_ni_el_rng(d10):
+    agent, h, emb, mask, op, cot = _decisiones(d10)
+    dec = agent.decoder
+    with torch.no_grad():
+        torch.manual_seed(4)
+        a = dec.act_cotizacion(h, emb, mask, op, cot)
+        torch.manual_seed(4)
+        logits, glimpse = dec._logits_y_glimpse(h, emb, dec._bool_mask(mask))
+        j = Categorical(logits=logits.float()).sample()
+        assert torch.equal(a[0], j)
+
+
 def test_cabeza_de_precio_no_consume_rng_y_arranca_en_la_miope():
     torch.manual_seed(123)
     antes = torch.get_rng_state().clone()
@@ -343,6 +400,26 @@ def test_cabeza_de_precio_no_consume_rng_y_arranca_en_la_miope():
         cab.delta[-1].bias.copy_(torch.tensor([1.0, 0.0]))  # Δ = W − L > 0: ganar vale más ⇒ cotiza más bajo
         k1 = int(cab(z, z, z, cot)[0, :N_NIVELES].argmax())
     assert k0 == int(np.argmax(v)) and k1 == int(np.argmax(v + P)) and k1 < k0
+
+
+@pytest.mark.parametrize("dispositivo", [
+    "cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="sin GPU"))])
+def test_la_cabeza_de_precio_no_desborda_en_fp16_con_entradas_grandes(dispositivo):
+    """Bajo autocast en fp16 una Linear con entradas y pesos grandes pasa de 65504 y da inf; en la cabeza de precio
+    eso volvía NaN a (W − L) = inf − inf y a los logits, y el multinomial del rollout abortaba con el assert de CUDA.
+    La cabeza corre en float32 aunque el resto de la red esté en 16 bits, y sus salidas son finitas."""
+    cab = PriceHead(8, N_NIVELES + 1).to(dispositivo)
+    with torch.no_grad():
+        cab.net[0].weight.fill_(40.0)
+        cab.delta[0].weight.fill_(40.0)
+        cab.delta[-1].weight.fill_(1.0)                       # las salidas de delta salen de la capa oculta enorme
+    grande = torch.full((4, 8), 300.0, device=dispositivo)
+    cot = torch.zeros(4, N_COT_FEATURES, device=dispositivo)
+    with torch.autocast(device_type=dispositivo, dtype=torch.float16):
+        logits = cab(grande, grande, grande, cot)
+        wl = cab.continuacion(grande, grande, grande, cot)
+    assert logits.dtype == torch.float32 and wl.dtype == torch.float32
+    assert torch.isfinite(logits).all() and torch.isfinite(wl).all()
 
 
 # ── Rollout greedy (escenario sintético: 1 h por arco) ───────────────────────

@@ -32,6 +32,8 @@ Compatibilidad
 · Sin dependencias de model/agent.py, am_training.py ni routing_env.py.
 """
 
+from contextlib import contextmanager
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -170,6 +172,17 @@ def penalizacion_atasco(puntajes: torch.Tensor, validos: torch.Tensor, umbral: f
 # Bloque 3: cabeza de precio (cotización conjunta)
 # ─────────────────────────────────────────────────────────────────────────────
 
+@contextmanager
+def _en_float32(ref: torch.Tensor):
+    """Con config.PRECIO_FP32, apaga la precisión mixta dentro del bloque y pasa a float32 lo que entre por `ref`
+    (las entradas de la cabeza vienen en 16 bits del encoder y del glimpse). Sin él, no hace nada."""
+    if not config.PRECIO_FP32:
+        yield
+        return
+    with torch.autocast(device_type=ref.device.type, enabled=False):
+        yield
+
+
 class PriceHead(nn.Module):
     """
     Logits de las opciones de precio (K niveles + VACÍO) para el destino ya elegido.
@@ -219,17 +232,20 @@ class PriceHead(nn.Module):
                      cot_j: torch.Tensor) -> torch.Tensor:
         """(batch, 2): W (seguir después de ganar) y L (después de perder), en unidades de p95. Con gradiente solo
         hacia la cabeza `delta` (la entrada va sin gradiente): es lo que entrena la pérdida auxiliar."""
-        return self.delta(torch.cat([context, glimpse, e_j, cot_j], dim=-1).detach()).float()
+        with _en_float32(context):
+            x = torch.cat([t.float() for t in (context, glimpse, e_j, cot_j)], dim=-1)
+            return self.delta(x.detach()).float()
 
     def forward(self, context: torch.Tensor, glimpse: torch.Tensor, e_j: torch.Tensor,
                 cot_j: torch.Tensor) -> torch.Tensor:
-        x = torch.cat([context, glimpse, e_j, cot_j], dim=-1)
-        wl = self.delta(x.detach()).detach().float()
-        delta = wl[:, :1] - wl[:, 1:]                                             # (batch, 1) Δ = W − L
-        valor = cot_j[:, COT_V].float() + cot_j[:, COT_P].float() * delta         # (batch, K)
-        logits = self.net(x).float()               # float32 también con precisión mixta (el MLP corre en fp16/bf16)
-        K = valor.shape[1]
-        return torch.cat([logits[:, :K] + self.log_tau.exp() * valor, logits[:, K:]], dim=-1)
+        with _en_float32(context):
+            x = torch.cat([t.float() for t in (context, glimpse, e_j, cot_j)], dim=-1)
+            wl = self.delta(x.detach()).detach().float()
+            delta = wl[:, :1] - wl[:, 1:]                                         # (batch, 1) Δ = W − L
+            valor = cot_j[:, COT_V].float() + cot_j[:, COT_P].float() * delta     # (batch, K)
+            logits = self.net(x).float()
+            K = valor.shape[1]
+            return torch.cat([logits[:, :K] + self.log_tau.exp() * valor, logits[:, K:]], dim=-1)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -272,6 +288,40 @@ class AttentionDecoder(nn.Module):
         self.pointer = PointerAttention(d_h, clip_C)
         self.precio  = PriceHead(d_h, n_opciones)
         self.n_opciones = n_opciones
+        # Diagnóstico del rollout (no entra al state_dict: los checkpoints no cambian). Ver _sanear y leer_diagnostico.
+        self.register_buffer("_diag", torch.zeros(len(self.DIAG_CLAVES), dtype=torch.long), persistent=False)
+
+    DIAG_CLAVES = ("destino_sin_validos", "precio_sin_validas", "destino_no_finito", "precio_no_finito",
+                   "entrada_no_finita")
+
+    def _sanear(self, logits: torch.Tensor, cual: str) -> torch.Tensor:
+        """Logits (batch, n) listos para muestrear. Una fila con todo en -inf (cual = "destino" o "precio": no hay nada
+        válido) o con algún NaN o +inf dejaría el softmax en NaN, y el multinomial abortaría con un assert de CUDA que
+        es asíncrono: deja el contexto muerto y no dice dónde nació. Esas filas se cuentan (sin sincronizar la GPU) y
+        pasan a logits iguales, así que el muestreo no aborta; el ciclo de entrenamiento lee el contador una vez por
+        update (leer_diagnostico) y corta con un error de Python, sin usar lo muestreado. Las filas sanas no cambian."""
+        l = logits.detach()
+        vacia = torch.isneginf(l).all(dim=-1)
+        mala = (torch.isnan(l) | torch.isposinf(l)).any(dim=-1)
+        base = 0 if cual == "destino" else 1
+        self._diag[base] += vacia.sum()
+        self._diag[base + 2] += mala.sum()
+        return torch.where((vacia | mala)[:, None], torch.zeros_like(logits), logits)
+
+    def _contar_entradas(self, *tensores: torch.Tensor) -> None:
+        """Cuenta las filas cuyo contexto, glimpse o embedding del destino ya llegan con NaN o infinito: dice si el
+        problema nació antes del decoder (encoder, contexto) o dentro de él."""
+        mala = None
+        for t in tensores:
+            m = ~torch.isfinite(t.detach()).reshape(t.shape[0], -1).all(dim=-1)
+            mala = m if mala is None else (mala | m)
+        self._diag[4] += mala.sum()
+
+    def leer_diagnostico(self) -> dict:
+        """Los contadores acumulados desde la última lectura (la reinicia). Una sincronización con la GPU."""
+        v = self._diag.tolist()
+        self._diag.zero_()
+        return dict(zip(self.DIAG_CLAVES, v))
 
     # ── Auxiliares privados ───────────────────────────────────────────────────
 
@@ -311,7 +361,7 @@ class AttentionDecoder(nn.Module):
             check_tensor(tag, F.softmax(logits, dim=-1))
         return Categorical(logits=logits, validate_args=CHECK_TENSORS)
 
-    def _dist_precio(self, context, glimpse, embeddings, destinos, opciones, cot) -> Categorical:
+    def _dist_precio(self, context, glimpse, embeddings, destinos, opciones, cot, contar: bool = False) -> Categorical:
         """Distribución de la opción de precio para el destino `destinos` (batch,), con la máscara
         opciones (batch, N, n_opciones) bool (True = válida) de ese destino."""
         B = embeddings.shape[0]
@@ -321,7 +371,11 @@ class AttentionDecoder(nn.Module):
             raise RuntimeError("cabeza de precio: destino sin opciones válidas")
         logits = self.precio(context, glimpse, embeddings[filas, destinos], cot[filas, destinos])  # (batch, n_opciones)
         check_tensor("price head raw logits", logits)
-        return self._categorica(logits.masked_fill(~validas, float("-inf")), "price head probs")
+        logits = logits.masked_fill(~validas, float("-inf"))
+        if contar:                          # solo en el rollout: en el update PPO (compilado) no se muta nada
+            self._contar_entradas(context, glimpse, embeddings[filas, destinos])
+            logits = self._sanear(logits, "precio")
+        return self._categorica(logits, "price head probs")
 
     @staticmethod
     def _bool_mask(action_mask: torch.Tensor) -> torch.Tensor:
@@ -330,9 +384,12 @@ class AttentionDecoder(nn.Module):
 
     # ── API pública: acción (destino, opción de precio) ──────────────────────
 
-    def _dist_destino(self, context, embeddings, action_mask, tag) -> tuple:
+    def _dist_destino(self, context, embeddings, action_mask, tag, contar: bool = False) -> tuple:
         mask = self._bool_mask(action_mask)
         logits, glimpse = self._logits_y_glimpse(context, embeddings, mask)
+        if contar:
+            self._contar_entradas(context, glimpse)
+            logits = self._sanear(logits, "destino")
         return self._categorica(logits, tag), glimpse
 
     def act_cotizacion(
@@ -344,9 +401,9 @@ class AttentionDecoder(nn.Module):
         cot:         torch.Tensor,   # (batch, N, N_COT_FEATURES): node_feats[..., COT_COLS]
     ):
         """Samplea (destino, opción). Retorna destino, opción, log π(j, o), entropía del destino y del precio."""
-        dist_j, glimpse = self._dist_destino(context, embeddings, action_mask, "decoder softmax probs")
+        dist_j, glimpse = self._dist_destino(context, embeddings, action_mask, "decoder softmax probs", contar=True)
         destino = dist_j.sample()
-        dist_o = self._dist_precio(context, glimpse, embeddings, destino, opciones, cot)
+        dist_o = self._dist_precio(context, glimpse, embeddings, destino, opciones, cot, contar=True)
         opcion = dist_o.sample()
         return destino, opcion, dist_j.log_prob(destino) + dist_o.log_prob(opcion), dist_j.entropy(), dist_o.entropy()
 
@@ -365,6 +422,8 @@ class AttentionDecoder(nn.Module):
         (_logits_y_glimpse): muestreo / argmax del destino, cabeza de precio y muestreo / argmax de la opción. El rollout
         compilado (am_training._AceleradorRollout) calcula lo anterior en un grafo y llama a esto sin compilar."""
         m = int(n_muestra)
+        self._contar_entradas(context, glimpse)
+        logits = self._sanear(logits, "destino")
         dist_j = self._categorica(logits[:m], "decoder softmax probs")
         destino = torch.cat([dist_j.sample(), logits[m:].argmax(dim=-1)])
         filas = torch.arange(embeddings.shape[0], device=embeddings.device)
@@ -374,6 +433,8 @@ class AttentionDecoder(nn.Module):
         logits_o = self.precio(context, glimpse, embeddings[filas, destino], cot[filas, destino])
         check_tensor("price head raw logits", logits_o)
         logits_o = logits_o.masked_fill(~validas, float("-inf"))
+        self._contar_entradas(embeddings[filas, destino])
+        logits_o = self._sanear(logits_o, "precio")
         dist_o = self._categorica(logits_o[:m], "price head probs")
         opcion = torch.cat([dist_o.sample(), logits_o[m:].argmax(dim=-1)])
         log_prob = dist_j.log_prob(destino[:m]) + dist_o.log_prob(opcion[:m])

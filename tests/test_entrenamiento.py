@@ -382,6 +382,127 @@ def test_vigia_del_actor_corta_solo_con_updates_seguidos_sin_cambio():
         v.revisar(7, -1e-9)
 
 
+def test_el_rollout_sano_no_dice_nada_y_el_malo_dice_donde_nacio_el_no_finito():
+    sano = dict.fromkeys(("destino_sin_validos", "precio_sin_validas", "destino_no_finito", "precio_no_finito",
+                          "entrada_no_finita"), 0)
+    am_training.exigir_rollout_sano(7, sano)
+    malo = dict(sano, precio_no_finito=2, entrada_no_finita=0)
+    with pytest.raises(am_training.RolloutNoFinito, match=r"update 7.*precio_no_finito=2") as e:
+        am_training.exigir_rollout_sano(7, malo)
+    assert "entradas" in str(e.value) and "cabeza de precio" in str(e.value)       # la pista de por dónde empezar
+    vacia = dict(sano, destino_sin_validos=1)
+    with pytest.raises(am_training.RolloutNoFinito, match="máscara"):
+        am_training.exigir_rollout_sano(1, vacia)
+
+
+@pytest.mark.lento
+def test_el_entrenamiento_corta_con_un_error_claro_si_el_rollout_deja_filas_malas(d10, monkeypatch):
+    from model.decoder import AttentionDecoder
+    monkeypatch.setattr(am_training, "PPO_N_EPISODES_PER_UPDATE", 32)
+    monkeypatch.setattr(am_training, "get_n_updates", lambda n: 3)
+    lee = AttentionDecoder.leer_diagnostico
+    monkeypatch.setattr(AttentionDecoder, "leer_diagnostico",
+                        lambda self: dict(lee(self), destino_no_finito=4))
+    historial = {}
+    with pytest.raises(am_training.RolloutNoFinito, match="update 1"):
+        am_training.run_am_training(d10.tm, d10.dist, d10.diesel, N, d10.market, avail_expected_arr=d10.avail,
+                                    reward_global_p95=d10.p95, est_lane=d10.est, historial=historial)
+
+
+# ── Checkpoint reanudable ────────────────────────────────────────────────────
+
+def test_el_guardado_de_reanudacion_es_atomico_y_se_ignora_si_no_es_de_esta_corrida(tmp_path, capsys):
+    ruta = str(tmp_path / "am_checkpoint_10nodes_resume.pt")
+    firma = {"num_nodes": 10, "n_updates": 40, "seed": 42}
+    assert am_training.cargar_reanudacion(ruta, firma) is None                      # no hay archivo: empieza de cero
+    am_training.guardar_reanudacion(ruta, {"update": 8, "w": torch.arange(3)}, firma)
+    assert os.listdir(tmp_path) == ["am_checkpoint_10nodes_resume.pt"]              # sin restos del archivo temporal
+    est = am_training.cargar_reanudacion(ruta, firma)
+    assert est["update"] == 8 and torch.equal(est["w"], torch.arange(3))
+    assert am_training.cargar_reanudacion(ruta, dict(firma, n_updates=50)) is None  # otra corrida: se ignora y avisa
+    assert "no es de esta corrida" in capsys.readouterr().out
+    with open(ruta, "wb") as f:
+        f.write(b"basura")                                                          # archivo cortado a la mitad
+    assert am_training.cargar_reanudacion(ruta, firma) is None
+    assert "no se pudo leer" in capsys.readouterr().out
+
+
+def test_la_ruta_de_reanudacion_sale_de_la_del_mejor_checkpoint():
+    assert am_training.ruta_reanudacion("/x/checkpoints/am_checkpoint_200nodes_best.pt") == \
+        "/x/checkpoints/am_checkpoint_200nodes_resume.pt"
+
+
+class _Corte(RuntimeError):
+    pass
+
+
+_EXIGIR_ROLLOUT_SANO = am_training.exigir_rollout_sano       # la de verdad, antes de que ningún test la parche
+
+
+def _entrenar_corto(d10, monkeypatch, tmp_path, n_updates=4, cada=2, falla_en=None):
+    """run_am_training de 32 episodios por update; falla_en = n: lanza _Corte al empezar el update n (1 = el primero)."""
+    monkeypatch.setattr(am_training, "PPO_N_EPISODES_PER_UPDATE", 32)
+    monkeypatch.setattr(am_training, "get_n_updates", lambda n: n_updates)
+    monkeypatch.setattr(am_training, "RESUME_CADA", cada)
+
+    def sano(update, diag):
+        if falla_en is not None and update == falla_en:
+            raise _Corte(f"corte simulado en el update {update}")
+        _EXIGIR_ROLLOUT_SANO(update, diag)
+
+    monkeypatch.setattr(am_training, "exigir_rollout_sano", sano)
+    historial = {}
+    ruta = str(tmp_path / "am_checkpoint_10nodes_best.pt")
+    try:
+        resultado = am_training.run_am_training(
+            d10.tm, d10.dist, d10.diesel, N, d10.market, avail_expected_arr=d10.avail, reward_global_p95=d10.p95,
+            est_lane=d10.est, best_checkpoint_path=ruta, historial=historial)
+    except _Corte:
+        resultado = None
+    return resultado, historial, ruta
+
+
+@pytest.mark.lento
+def test_un_entrenamiento_cortado_sigue_donde_quedo_y_borra_el_archivo_al_terminar(d10, monkeypatch, tmp_path):
+    limpio = tmp_path / "limpio"
+    limpio.mkdir()
+    _, completo, _ = _entrenar_corto(d10, monkeypatch, limpio)
+    _, parcial, ruta = _entrenar_corto(d10, monkeypatch, tmp_path, falla_en=4)
+    resume = am_training.ruta_reanudacion(ruta)
+    assert os.path.exists(resume) and len(parcial["training_log"]) == 3             # cayó en el 4º; guardó tras el 2º
+    resultado, hist, _ = _entrenar_corto(d10, monkeypatch, tmp_path)
+    log = hist["training_log"]
+    assert resultado is not None and [e["update"] for e in log] == [1, 2, 3, 4]
+    # los dos primeros updates son los guardados (no se repiten) y el decaimiento del LR sigue la misma curva
+    for a, b in zip(parcial["training_log"][:2], log[:2]):
+        assert a["reward"] == b["reward"] and a["total_loss"] == b["total_loss"]
+    assert [e["lr_actor"] for e in log] == pytest.approx([e["lr_actor"] for e in completo["training_log"]])
+    assert [e.get("reanudado_desde") for e in log] == [None, None, 2, 2]            # quedó anotado en el historial
+    assert not os.path.exists(resume)                                               # terminó bien: no queda archivo
+    # el tiempo de entrenamiento que se reporta suma los tramos: lo del proceso que murió también cuenta
+    assert hist["segundos_previos"] > 0 and "segundos_previos" not in parcial
+
+
+@pytest.mark.lento
+def test_al_reanudar_no_se_repiten_los_numeros_aleatorios_del_update_que_fallo(d10, monkeypatch, tmp_path):
+    """Si se restauraran los RNG, un fallo que depende de una muestra rara se repetiría idéntico en cada reintento."""
+    _, parcial, _ = _entrenar_corto(d10, monkeypatch, tmp_path, falla_en=3)
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    _, otro, _ = _entrenar_corto(d10, monkeypatch, otra)
+    _, hist, _ = _entrenar_corto(d10, monkeypatch, tmp_path)
+    assert hist["training_log"][2]["reward"] != otro["training_log"][2]["reward"]
+
+
+def test_sin_ruta_de_checkpoint_o_con_reanudacion_apagada_no_se_escribe_nada(d10, monkeypatch, tmp_path):
+    monkeypatch.setattr(am_training, "RESUME_CADA", 0)
+    assert am_training.ruta_de_reanudacion_o_none(str(tmp_path / "a_best.pt"), recursos=None) is None
+    monkeypatch.setattr(am_training, "RESUME_CADA", 2)
+    assert am_training.ruta_de_reanudacion_o_none(None, recursos=None) is None
+    assert am_training.ruta_de_reanudacion_o_none(str(tmp_path / "a_best.pt"), recursos=object()) is None   # HPO
+    assert am_training.ruta_de_reanudacion_o_none(str(tmp_path / "a_best.pt"), recursos=None).endswith("a_resume.pt")
+
+
 @pytest.mark.lento
 def test_el_entrenamiento_se_detiene_si_el_actor_no_cambia(d10, monkeypatch):
     monkeypatch.setattr(am_training, "PPO_N_EPISODES_PER_UPDATE", 32)

@@ -29,10 +29,18 @@ git -C "$CLON" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fallo "$CLON n
 [ -z "$(git -C "$CLON" status --porcelain)" ] || fallo "el clon tiene cambios sin commitear; no se puede garantizar que sea el commit del tutor"
 git -C "$CLON" merge-base --is-ancestor fb5884d HEAD 2>/dev/null || fallo "fb5884d no esta en la historia de esta rama"
 cambiados=$(git -C "$CLON" diff --name-only fb5884d HEAD -- . ':!paquete_sim2' ':!README.md' ':!.gitignore' ':!preparar_servidor.sh' | wc -l)
-[ "$cambiados" -eq 8 ] || fallo "se esperaban 8 archivos distintos de fb5884d y hay $cambiados"
-diff <(git -C "$CLON" diff fb5884d HEAD -- . ':!paquete_sim2' ':!README.md' ':!.gitignore' ':!preparar_servidor.sh' | grep -v '^index ') <(grep -v '^index ' "$AQUI/sim2.patch") >/dev/null \
-  || fallo "el codigo de la rama NO coincide con sim2.patch"
-ok "commit $(git -C "$CLON" log -1 --format=%h) = fb5884d + sim2.patch (8 archivos, identico al parche)"
+if [ "${VERIFICAR_PARCHE:-1}" = 0 ]; then
+  # Rama con cambios propios sobre sim2 (p. ej. sim3): el codigo se corre tal cual esta en el commit, sin exigir que sea
+  # fb5884d + sim2.patch. Se avisa de lo que difiere para que quede en el log de la corrida.
+  aviso "VERIFICAR_PARCHE=0: no se exige que el codigo sea fb5884d + sim2.patch. Archivos distintos de fb5884d ($cambiados):"
+  git -C "$CLON" diff --name-only fb5884d HEAD -- . ':!paquete_sim2' ':!README.md' ':!.gitignore' ':!preparar_servidor.sh' | sed 's/^/           /'
+  ok "commit $(git -C "$CLON" log -1 --format=%h): se usa tal cual"
+else
+  [ "$cambiados" -eq 8 ] || fallo "se esperaban 8 archivos distintos de fb5884d y hay $cambiados"
+  diff <(git -C "$CLON" diff fb5884d HEAD -- . ':!paquete_sim2' ':!README.md' ':!.gitignore' ':!preparar_servidor.sh' | grep -v '^index ') <(grep -v '^index ' "$AQUI/sim2.patch") >/dev/null \
+    || fallo "el codigo de la rama NO coincide con sim2.patch"
+  ok "commit $(git -C "$CLON" log -1 --format=%h) = fb5884d + sim2.patch (8 archivos, identico al parche)"
+fi
 
 echo "== 2. Carpeta de trabajo: $TRABAJO =="
 [ ! -e "$TRABAJO/repo_sim2" ] || fallo "ya existe $TRABAJO/repo_sim2. Para rehacerlo borra $TRABAJO a mano (cuidado: ahi quedan los resultados)"

@@ -61,6 +61,11 @@ PRECISION_MIXTA = EN_GPU and os.environ.get("PRECISION_MIXTA", "1") == "1"
 # argmax) está calibrada para fp16; si no pasara, el rollout caería al respaldo sin grabar, varias veces más lento. El
 # GradScaler no sincroniza con los optimizadores fused (escalan dentro del kernel).
 PRECISION_MIXTA_DTYPE = os.environ.get("PRECISION_MIXTA_DTYPE", "fp16").lower()
+# La cabeza de precio (decoder.PriceHead) corre en float32 aunque el resto de la red vaya en 16 bits: en fp16 (máximo 65504)
+# sus capas lineales podían dar inf y (W − L) = inf − inf, NaN; el multinomial del rollout abortaba con el assert de CUDA
+# "probability tensor contains either inf, nan or element < 0" (N ≥ 150 en las V100). Es una MLP chica: casi no cuesta
+# tiempo. PRECIO_FP32=0 devuelve el comportamiento anterior (la cabeza en 16 bits), solo para reproducir el fallo.
+PRECIO_FP32 = os.environ.get("PRECIO_FP32", "1") == "1"
 if PRECISION_MIXTA_DTYPE not in ("fp16", "bf16"):
     raise ValueError(f"PRECISION_MIXTA_DTYPE={PRECISION_MIXTA_DTYPE!r}: usa fp16 o bf16")
 
@@ -241,6 +246,11 @@ PUNTERO_COEF_ATASCO   = 0.01     # peso en la pérdida del actor de (|s| − umb
 # no es finita, los pesos del actor no están cambiando y el entrenamiento se corta con error.
 VIGIA_ACTOR_UPDATES = 20
 VIGIA_KL_MIN        = 1e-6       # un entrenamiento sano está entre 0.005 y 0.05; el actor muerto, en 2e-8
+# Checkpoint reanudable (am_training.guardar_reanudacion): cada RESUME_CADA updates se guarda, junto al checkpoint _best,
+# todo lo que cambia entre updates (pesos, optimizadores, GradScaler, schedulers, ventana de checkpoints, historial). Si
+# el entrenamiento muere (assert de CUDA, corte de la máquina alquilada), al lanzar el MISMO comando sigue desde ahí en vez
+# de empezar de cero. 0 = apagado. No aplica al HPO (recursos compartidos) ni sin ruta de checkpoint.
+RESUME_CADA = int(os.environ.get("RESUME_CADA", "250"))
 
 # ── Selección del mejor checkpoint (am_training.py) ───────────
 # "max": guarda el update con el mayor score puntual de validación.

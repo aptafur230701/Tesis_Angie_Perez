@@ -80,13 +80,25 @@ modo_cadena() {   # entrena 150 y luego 200 hubs de la semilla SEMILLA, igual qu
   for N in 150 200; do
     m="hecho/entrena_N${N}_K3_p0.8_s$SEMILLA"
     [ -f "$m" ] && continue
-    nota "entrena N=$N K=3 P=0.8 semilla=$SEMILLA GPU=$gpu: inicio"
-    if REGIMEN_P=0.8 bash correr.sh entrena "$N" 3 "$SEMILLA" "$gpu" >> plan.log 2>&1; then
-      touch "$m"; nota "entrena N=$N K=3 P=0.8 semilla=$SEMILLA: listo"
-    else
+    # Si el entrenamiento muere, el mismo comando sigue desde el ultimo guardado (am_checkpoint_<N>nodes_resume.pt,
+    # cada RESUME_CADA updates; los numeros aleatorios se re-siembran). Se reintenta hasta REINTENTOS veces (3 por
+    # defecto) y solo si hay ese archivo: sin el, reintentar empezaria de cero y repetiria el mismo fallo.
+    local intento=1 reintentos="${REINTENTOS:-3}" resume="corridas/N${N}_K3_p0.8_s$SEMILLA/checkpoints/am_checkpoint_${N}nodes_resume.pt"
+    while :; do
+      nota "entrena N=$N K=3 P=0.8 semilla=$SEMILLA GPU=$gpu: inicio (intento $intento de $reintentos)"
+      if REGIMEN_P=0.8 bash correr.sh entrena "$N" 3 "$SEMILLA" "$gpu" >> plan.log 2>&1; then
+        touch "$m"; nota "entrena N=$N K=3 P=0.8 semilla=$SEMILLA: listo"
+        break
+      fi
       nota "FALLO entrena N=$N K=3 P=0.8 semilla=$SEMILLA (ver entrena_N${N}_K3_p0.8_s$SEMILLA.log)"
-      fallo "fallo el entrenamiento de N=$N, semilla $SEMILLA: mira entrena_N${N}_K3_p0.8_s$SEMILLA.log y corridas/N${N}_K3_p0.8_s$SEMILLA/results/${N}nodes/ERROR_ENTRENAMIENTO.txt"
-    fi
+      if [ "$intento" -lt "$reintentos" ] && [ -f "$resume" ]; then
+        nota "hay guardado para reanudar ($resume): se reintenta"
+        cp "entrena_N${N}_K3_p0.8_s$SEMILLA.log" "entrena_N${N}_K3_p0.8_s${SEMILLA}_intento$intento.log" 2>/dev/null || true   # correr.sh pisa el log
+        intento=$((intento + 1))
+      else
+        fallo "fallo el entrenamiento de N=$N, semilla $SEMILLA (intento $intento de $reintentos, ${resume##*/}: $([ -f "$resume" ] && echo "existe" || echo "no existe")): mira entrena_N${N}_K3_p0.8_s$SEMILLA.log y corridas/N${N}_K3_p0.8_s$SEMILLA/results/${N}nodes/ERROR_ENTRENAMIENTO.txt"
+      fi
+    done
   done
   nota "cadena de la semilla $SEMILLA terminada (falta evaluar con las dos semillas juntas)"
   echo "Cadena de la semilla $SEMILLA terminada. Siguiente: bash preparar_servidor.sh exportar"
@@ -225,7 +237,8 @@ PY
 ok "GPUS=\"$GPUS\" (la maquina tiene $NG); PRECISION=$PRECISION ($PRECISION_ENV)"
 
 echo "== 3. paquete_sim2/preparar.sh =="
-bash paquete_sim2/preparar.sh
+# sim3 cambia el codigo de sim2 a proposito: no se exige fb5884d + sim2.patch. VERIFICAR_PARCHE=1 lo exige.
+VERIFICAR_PARCHE="${VERIFICAR_PARCHE:-0}" bash paquete_sim2/preparar.sh
 
 echo "== 4. Codigo de repo_sim2 y entorno de la corrida =="
 (cd "$TRABAJO/repo_sim2" && "$PYTHON" -c "import config, am_training, model.decoder" > /dev/null) \
@@ -255,6 +268,10 @@ ENTORNO="$TRABAJO/entorno_corrida.env"
   echo "FASES=\"$FASES\""
   echo "HILOS=$HILOS"
   echo "$PRECISION_ENV"
+  # Fase 1 = solo 150 y 200 hubs: ahi la compilacion del rollout falla SIEMPRE (Triton, online_softmax_reduce; en las V100
+  # 33 de 33 corridas con N >= 100) y cae al rollout sin compilar. Se apaga desde el inicio: mismo calculo, sin gastar el
+  # intento ni llenar el log. En fases con 50 hubs o menos si compila, por eso solo se apaga con FASES=1.
+  if [ "$FASES" = "1" ]; then echo "COMPILAR_ROLLOUT=0"; fi
   if [ -n "$SEMILLA" ]; then echo "SEMILLA=$SEMILLA"; fi
 } > "$ENTORNO"
 ok "entorno guardado en $ENTORNO: $NUCLEOS nucleos asignados, HILOS=$HILOS por cadena, $PRECISION_ENV"

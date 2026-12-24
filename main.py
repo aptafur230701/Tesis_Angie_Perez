@@ -133,7 +133,7 @@ def _run_am(
         precio=precio,
         historial=historial,
     )
-    train_time = time.time() - t0
+    train_time = time.time() - t0 + (historial or {}).get("segundos_previos", 0.0)   # + los tramos que murieron (reanudación)
     print(f"Training time: {train_time:.1f} s")
 
     torch.save(
@@ -390,6 +390,19 @@ def _guardar_historial(output_dir, num_nodes, ep_rewards, ep_losses, segundos, t
     plot_ppo_diagnostics(training_log, num_nodes, os.path.join(output_dir, "PPO_Diagnostics_AM.png"))
 
 
+def _archivar_fallo_previo(output_dir) -> None:
+    """El entrenamiento terminó bien. Si un intento anterior de esta carpeta murió (y se reanudó), su ARCHIVO_FALLO ya no
+    marca estos resultados como de una corrida cortada: se renombra (queda como evidencia de lo que pasó, con el
+    traceback) a ERROR_ENTRENAMIENTO_reanudado_<n>.txt."""
+    ruta = os.path.join(output_dir, ARCHIVO_FALLO)
+    if not os.path.exists(ruta):
+        return
+    n = 1
+    while os.path.exists(os.path.join(output_dir, f"ERROR_ENTRENAMIENTO_reanudado_{n}.txt")):
+        n += 1
+    os.replace(ruta, os.path.join(output_dir, f"ERROR_ENTRENAMIENTO_reanudado_{n}.txt"))
+
+
 def _guardar_historial_fallido(output_dir, num_nodes, historial: dict, segundos: float, error: Exception) -> None:
     """Entrenamiento cortado: deja el traceback en ARCHIVO_FALLO (marca que esos resultados son de una corrida que
     falló) y el historial hasta el corte. No lanza: el error que importa es el del entrenamiento."""
@@ -439,6 +452,7 @@ def _entrenar_y_evaluar(NUM_NODES, cwd, EVAL_ONLY, USE_TRANSFER, EVAL_BEST_CHECK
         except Exception as e:
             _guardar_historial_fallido(output_dir, NUM_NODES, historial, time.time() - t0, e)
             raise
+        _archivar_fallo_previo(output_dir)
         from am_training import resumen_no_finitos
         aviso_nan = resumen_no_finitos(training_log)
         if aviso_nan:

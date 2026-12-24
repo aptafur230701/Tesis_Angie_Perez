@@ -217,3 +217,15 @@ def test_la_hoja_de_tiempos_pone_cada_tiempo_en_su_metodo(tmp_path):
     assert t["B1"][2] is None and t["B2"][2] == 3.0 and t["B3"][2] == 120.0
     assert t["B3"][3] == pytest.approx(120.0 / 3600.0) and t["B3"][5] == 3
     assert t["UB-IM"][4] == 245.0 and t["UB-IM"][6] is None
+
+
+def test_un_error_de_un_intento_anterior_se_archiva_cuando_el_entrenamiento_reanudado_termina_bien(tmp_path):
+    """Tras una reanudación exitosa, ERROR_ENTRENAMIENTO.txt ya no marca los resultados como de una corrida cortada,
+    pero el traceback queda (renombrado) como evidencia; varios intentos no se pisan."""
+    main._archivar_fallo_previo(str(tmp_path))                           # sin error previo: no hace nada
+    assert os.listdir(tmp_path) == []
+    for n, texto in enumerate(("primer fallo", "segundo fallo"), start=1):
+        (tmp_path / main.ARCHIVO_FALLO).write_text(texto, encoding="utf-8")
+        main._archivar_fallo_previo(str(tmp_path))
+        assert not (tmp_path / main.ARCHIVO_FALLO).exists()
+        assert (tmp_path / f"ERROR_ENTRENAMIENTO_reanudado_{n}.txt").read_text(encoding="utf-8") == texto

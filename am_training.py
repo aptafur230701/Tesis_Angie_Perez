@@ -45,7 +45,7 @@ from config import (
     CKPT_SELECTION, CKPT_WINDOW, USE_LR_COSINE, LR_FINAL_FRAC, hp,
     PPO_ENTROPY_COEF_PRECIO_START, PPO_ENTROPY_COEF_PRECIO_END,
     REWARD_SCALE_FACTOR, CRITIC_N_LAYERS, PRECISION_MIXTA, PRECISION_MIXTA_DTYPE, COMPILAR_PPO, USE_EDGE_ATTENTION,
-    PUNTERO_COEF_ATASCO, VIGIA_ACTOR_UPDATES, VIGIA_KL_MIN,
+    PUNTERO_COEF_ATASCO, VIGIA_ACTOR_UPDATES, VIGIA_KL_MIN, RESUME_CADA,
     MODO_COMPILAR, COMPILAR_ROLLOUT, CUBETA_ROLLOUT, ROLLOUT_GRAFO,
 )
 from routing_env import VectorRoutingEnv, OPCION_VACIO
@@ -503,6 +503,72 @@ def exigir_pesos_finitos(agent, critic, cuando: str) -> None:
                          f"(p. ej. {malos[0]})")
 
 
+class RolloutNoFinito(RuntimeError):
+    """El rollout muestreó con filas sin destino u opción válida, o con logits NaN o infinitos. Sin esto el multinomial
+    de CUDA aborta con un assert asíncrono ("probability tensor contains either inf, nan or element < 0") que deja el
+    contexto muerto y no dice dónde nació."""
+
+
+def exigir_rollout_sano(update: int, diag: dict) -> None:
+    """RolloutNoFinito si el diagnóstico del decoder (AttentionDecoder.leer_diagnostico) no es todo cero. El mensaje
+    dice cuántas filas y por dónde empezar a buscar. Lo muestreado en ese update no se usa."""
+    if not any(diag.values()):
+        return
+    cuentas = ", ".join(f"{k}={v}" for k, v in diag.items() if v)
+    pistas = []
+    if diag.get("destino_sin_validos") or diag.get("precio_sin_validas"):
+        pistas.append("filas sin nada válido: la máscara del entorno dejó un destino u opciones de precio vacíos")
+    if diag.get("entrada_no_finita"):
+        pistas.append("las entradas del decoder (contexto, glimpse o embedding) ya traían NaN o infinito: mirar el "
+                      "encoder y el contexto")
+    elif diag.get("destino_no_finito") or diag.get("precio_no_finito"):
+        pistas.append("las entradas eran finitas y los logits no: mirar la cabeza de precio o el puntero")
+    raise RolloutNoFinito(f"rollout del update {update} con filas no muestreables ({cuentas}). " + "; ".join(pistas))
+
+
+# ── Checkpoint reanudable ────────────────────────────────────────────────────
+
+RESUME_VERSION = 1
+
+
+def ruta_reanudacion(best_checkpoint_path: str) -> str:
+    """am_checkpoint_200nodes_best.pt → am_checkpoint_200nodes_resume.pt (en la misma carpeta)."""
+    base = os.path.splitext(best_checkpoint_path)[0]
+    return (base[:-len("_best")] if base.endswith("_best") else base) + "_resume.pt"
+
+
+def ruta_de_reanudacion_o_none(best_checkpoint_path, recursos) -> str:
+    """Dónde guardar/leer la reanudación, o None si no aplica: apagada (RESUME_CADA = 0), sin ruta de checkpoint o en el
+    HPO (RecursosEntrenamiento comparte agente y compilaciones entre trials)."""
+    if RESUME_CADA <= 0 or not best_checkpoint_path or recursos is not None:
+        return None
+    return ruta_reanudacion(best_checkpoint_path)
+
+
+def guardar_reanudacion(ruta: str, estado: dict, firma: dict) -> None:
+    """Escribe `estado` en `ruta` de forma atómica (archivo temporal y os.replace): si el proceso muere a la mitad queda
+    el guardado anterior entero, nunca uno cortado."""
+    tmp = ruta + ".tmp"
+    torch.save({"version": RESUME_VERSION, "firma": firma, **estado}, tmp)
+    os.replace(tmp, ruta)
+
+
+def cargar_reanudacion(ruta: str, firma: dict):
+    """El estado guardado en `ruta`, o None si no hay archivo, no se puede leer o es de otra corrida (otra `firma`: otro
+    tamaño, otro número de updates, otra semilla…). Nunca lanza: lo peor que pasa es empezar de cero, con un aviso."""
+    if not os.path.exists(ruta):
+        return None
+    try:
+        est = torch.load(ruta, map_location="cpu", weights_only=False)
+    except Exception as e:     # noqa: BLE001 — archivo cortado, de otra versión de torch…
+        print(f"AVISO: no se pudo leer {ruta} ({type(e).__name__}); se entrena desde cero.")
+        return None
+    if est.get("version") != RESUME_VERSION or est.get("firma") != firma:
+        print(f"AVISO: {ruta} no es de esta corrida (otra versión, tamaño, semilla o número de updates); se ignora.")
+        return None
+    return est
+
+
 def resumen_no_finitos(training_log: list):
     """Texto si algún update del entrenamiento dejó una KL, pérdida, recompensa o validación NaN o infinita; None si
     ninguno (en un entrenamiento sano no pasa nunca)."""
@@ -853,10 +919,45 @@ def run_am_training(
         return fila
 
     vigia = VigiaActor(VIGIA_ACTOR_UPDATES, VIGIA_KL_MIN)
+
+    # Reanudación: si una corrida anterior de esta misma configuración murió, sigue desde su último guardado.
+    resume_path = ruta_de_reanudacion_o_none(best_checkpoint_path, recursos)
+    firma = {"num_nodes": int(num_nodes), "n_updates": int(n_updates), "n_ep": int(n_episodes_per_update),
+             "seed": int(SEED), "lr": float(lr), "amp": str(amp), "precio": precio}
+    update_ini, n_reanudaciones, segundos_previos, t_proceso0 = 0, 0, 0.0, time.time()
+    est = cargar_reanudacion(resume_path, firma) if resume_path else None
+    if est is not None:
+        agent.load_state_dict(est["agent"])
+        critic.load_state_dict(est["critic"])
+        actor_optimizer.load_state_dict(est["actor_optimizer"])
+        critic_optimizer.load_state_dict(est["critic_optimizer"])
+        scaler.load_state_dict(est["scaler"])
+        for sch, sd in zip(schedulers, est["schedulers"]):
+            sch.load_state_dict(sd)
+        best_score, best_ma, ckpt_update, ckpt_score = est["best_score"], est["best_ma"], est["ckpt_update"], est["ckpt_score"]
+        best_pesos = est["best_pesos"]
+        ventana.extend(est["ventana"])
+        training_log[:] = est["training_log"]                  # slices: `historial` apunta a las mismas listas
+        episode_rewards[:] = est["episode_rewards"]
+        episode_losses[:] = est["episode_losses"]
+        vigia.seguidos = est["vigia_seguidos"]
+        update_ini, n_reanudaciones = int(est["update"]), int(est["reanudaciones"]) + 1
+        segundos_previos = float(est["segundos"])             # lo que ya habían entrenado los procesos anteriores
+        if historial is not None:
+            historial["segundos_previos"] = segundos_previos  # main.py lo suma al tiempo de entrenamiento que reporta
+        # Los números aleatorios NO se restauran: otra semilla para cada reintento. Con los mismos, un fallo que depende
+        # de una muestra rara (el assert del multinomial) se repetiría idéntico en el mismo update.
+        semilla_r = SEED + 1_000_003 * n_reanudaciones + update_ini
+        torch.manual_seed(semilla_r)
+        np.random.seed(semilla_r % 2**32)
+        gen_escenarios.manual_seed(MARKET_SEED_TRAIN + 7919 * n_reanudaciones + update_ini)
+        print(f"REANUDACIÓN {n_reanudaciones}: sigue del update {update_ini} de {n_updates} (guardado en {resume_path}); "
+              f"los números aleatorios se re-siembran (semilla {semilla_r}).", flush=True)
+    del est
     exigir_pesos_finitos(agent, critic, "en el modelo de partida (antes del primer update)")
 
     # ── Loop principal ────────────────────────────────────────────────────────
-    for update in range(n_updates):
+    for update in range(update_ini, n_updates):
         t_update0 = time.perf_counter()
         fases     = _Fases()
         progress  = update / max(1, n_updates - 1)
@@ -901,6 +1002,8 @@ def run_am_training(
                 del _partes, _rgs
             else:
                 tr, r_greedy = recolectar(escenarios, start_nodes)
+
+        exigir_rollout_sano(update + 1, agent.decoder.leer_diagnostico())   # una sincronización por update
 
         with fases("gae"):
             ventajas, retornos, ret_sig = _gae(tr, B, gamma, gae_lambda)
@@ -1137,8 +1240,21 @@ def run_am_training(
             fases_acum.clear()
             updates_acum = 0
 
+        if n_reanudaciones:
+            log_entry["reanudado_desde"] = update_ini    # el update del que siguió este tramo del entrenamiento
         training_log.append(log_entry)
         vigia.revisar(update + 1, log_entry["kl_divergence"])   # después de validar: el mejor checkpoint ya está
+        if resume_path and (update + 1) % RESUME_CADA == 0 and update + 1 < n_updates and not stop_now:
+            guardar_reanudacion(resume_path, {
+                "update": update + 1, "reanudaciones": n_reanudaciones,
+                "segundos": segundos_previos + (time.time() - t_proceso0),
+                "agent": agent.state_dict(), "critic": critic.state_dict(),
+                "actor_optimizer": actor_optimizer.state_dict(), "critic_optimizer": critic_optimizer.state_dict(),
+                "scaler": scaler.state_dict(), "schedulers": [sch.state_dict() for sch in schedulers],
+                "best_score": best_score, "best_ma": best_ma, "ckpt_update": ckpt_update, "ckpt_score": ckpt_score,
+                "best_pesos": best_pesos, "ventana": list(ventana), "training_log": training_log,
+                "episode_rewards": episode_rewards, "episode_losses": episode_losses,
+                "vigia_seguidos": vigia.seguidos}, firma)
         if stop_now:
             break
 
@@ -1153,5 +1269,7 @@ def run_am_training(
         if training_log:
             training_log[-1]["ckpt_update"] = ckpt_update
 
+    if resume_path and os.path.exists(resume_path):
+        os.remove(resume_path)          # terminó bien: otra corrida en esta carpeta no debe seguir de aquí
     print(f"Entrenamiento AM-PPO completo ({num_nodes} nodos).")
     return agent, critic, episode_rewards, episode_losses, training_log
