@@ -484,6 +484,21 @@ def test_un_entrenamiento_cortado_sigue_donde_quedo_y_borra_el_archivo_al_termin
 
 
 @pytest.mark.lento
+def test_al_reanudar_reaparece_el_mejor_checkpoint_que_borro_la_limpieza_de_arranque(d10, monkeypatch, tmp_path):
+    """main.py borra am_checkpoint_<N>nodes_best.pt al arrancar. El entrenamiento solo lo reescribe cuando un update
+    mejora la validación: si tras reanudar ninguno supera al mejor de antes del corte, el archivo se perdería (y la
+    evaluación lo lee). Se corta la reanudada antes de que valide nada para que no pueda reaparecer por casualidad."""
+    # 6 updates, guardado cada 2: queda el del update 4 (la ventana de 3 validaciones ya dio un mejor modelo)
+    _, _, ruta = _entrenar_corto(d10, monkeypatch, tmp_path, n_updates=6, falla_en=6)
+    guardado = torch.load(am_training.ruta_reanudacion(ruta), map_location="cpu", weights_only=False)
+    assert guardado["update"] == 4 and guardado["best_pesos"] is not None
+    os.remove(ruta)                                              # lo que hace _limpiar_salidas_previas al relanzar
+    resultado, hist, _ = _entrenar_corto(d10, monkeypatch, tmp_path, n_updates=6, falla_en=5)   # reanuda del 4, cae al empezar el 5
+    assert resultado is None and "segundos_previos" in hist      # reanudó (y no llegó a validar ningún update)
+    assert os.path.exists(ruta)                                  # el mejor de antes del corte está de vuelta
+
+
+@pytest.mark.lento
 def test_al_reanudar_no_se_repiten_los_numeros_aleatorios_del_update_que_fallo(d10, monkeypatch, tmp_path):
     """Si se restauraran los RNG, un fallo que depende de una muestra rara se repetiría idéntico en cada reintento."""
     _, parcial, _ = _entrenar_corto(d10, monkeypatch, tmp_path, falla_en=3)

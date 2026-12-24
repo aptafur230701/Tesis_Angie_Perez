@@ -936,6 +936,10 @@ def run_am_training(
             sch.load_state_dict(sd)
         best_score, best_ma, ckpt_update, ckpt_score = est["best_score"], est["best_ma"], est["ckpt_update"], est["ckpt_score"]
         best_pesos = est["best_pesos"]
+        # main.py borra am_checkpoint_<N>nodes_best.pt al arrancar y aquí solo se reescribe cuando un update mejora: si
+        # tras reanudar ninguno supera al mejor de antes del corte, el archivo no volvería a existir. Se repone del guardado.
+        if best_pesos is not None and best_checkpoint_path and not os.path.exists(best_checkpoint_path):
+            torch.save(best_pesos, best_checkpoint_path)
         ventana.extend(est["ventana"])
         training_log[:] = est["training_log"]                  # slices: `historial` apunta a las mismas listas
         episode_rewards[:] = est["episode_rewards"]
